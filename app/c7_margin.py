@@ -1,5 +1,5 @@
 """c7: маржа ×1,45 для combo6, combo7 (черновик) и кандидата c7-best — копия op_margin.py (индикаторы те же: mvrv, h2fd15, hvv, age, au_r30, agau30, op_vvix, op_dvp),
-меняется только файл правил: scratchpad/c7/margin_rules.json (node c7_r10.js) — кандидат в виде списка правил (копии развёрнуты из множителя-политики).
+меняется только файл правил: scratchpad/c7/margin_rules.json (node c7_r10.js; другой файл — переменная C7_RULES, c8: node c8_r10.js → scratchpad/c8/margin_rules.json; индикатор c8_nbuy) — кандидат в виде списка правил (копии развёрнуты из множителя-политики).
 Пять портфелей спот-маржи (сдвиги −1/0/+1, стресс −20/−30%) и четыре перпа (USELESS, XMR, ZEC, FARTCOIN) на одном счёте.
 Запуск: python3 app/c7_margin.py [имена вариантов…]"""
 import os, sys, json
@@ -49,6 +49,14 @@ def _ind_h2(self, k):
     if "au_r30" not in I:
         for k, s in _AU.items():
             I[k] = s.reindex(I["fng"].index)
+    if "c8_nbuy" not in I:  # c8 «У»: сколько из 9 правил покупки combo7 выполнены в этот день (как c8_lib.js, NaN → ложно)
+        g = lambda q: I[q] if q in I else pd.Series(np.nan, index=I["fng"].index)  # noqa: E731
+        f, u, o, ud, oi, dl = g("fng"), g("usdt"), g("othd"), g("usdtd"), g("oidd30"), g("dly20_100f")
+        p = (u > 1.07) & (o < 25); fe = (f < 40) & (ud < 7.6); w = oi < -8; s2 = u > 1.2
+        n = sum(x.astype(int) for x in (f < 10, dl > 0.5, oi < -28, p & fe & w & s2, p & fe & w, p & fe, p & w & s2, p & w, p))
+        I["c8_nbuy"] = n.astype(float)
+        I["c8_day"] = pd.Series((I["fng"].index - pd.Timestamp("1970-01-01")).days.astype(float), index=I["fng"].index)  # c8: номер дня (для проверок «только до даты»)
+        if "dly20_100f" not in I: print("c8_nbuy: нет dly20_100f в индикаторах — счёт без отложенной", flush=True)
     if "age" not in I:  # возраст ряда монеты, дней (как wild_margin.py)
         close = self.I[k][0]; I["age"] = pd.Series(np.arange(len(close), dtype=float), index=close.index)
     return I
@@ -68,7 +76,7 @@ def fill(P):  # копия perp_margin.fill (perp_margin при импорте �
 
 
 ld = lambda f: {"base": 1, "rules": [{"act": r["act"], "conds": r["conds"]} for r in json.load(open(os.path.join(HERE, "found", f)))["rules"]]}  # noqa: E731
-_mr = json.load(open("/tmp/claude-0/-home-user-Saturday/15711ac5-c34f-5060-9e22-6f2cb5b0f75f/scratchpad/c7/margin_rules.json"))
+_mr = json.load(open(os.environ.get("C7_RULES", "/tmp/claude-0/-home-user-Saturday/15711ac5-c34f-5060-9e22-6f2cb5b0f75f/scratchpad/c7/margin_rules.json")))  # c8: C7_RULES=scratchpad/c8/margin_rules.json
 VARS = tuple((k, {"base": 1, "rules": v}) for k, v in _mr.items() if len(sys.argv) < 2 or k in sys.argv[1:])
 PS = {k: I6.LP(v) for k, v in SETS.items()}
 for lev in (1.45,):
