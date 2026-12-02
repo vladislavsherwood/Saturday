@@ -23,6 +23,15 @@ module.exports = {
     'взнос → остальным: вне 300 26 нед': E(r.deep(300, 26), S),
     'взнос → остальным: rel365 < −50 и объём < 25%': E(r.lagliq(50), S),
   }; },
+  r8: (PF) => { const r = R(PF), E = PF.exitM; return { // круг 8: продажа на строгой чистке (CLEAN2 NOLOW)
+    'падение 200 → BTC': E(r.drop(200)),
+    'вне 300 → BTC': E(r.deep(300)),
+    'вне 500 → BTC': E(r.deep(500)),
+    'падение 200 → монеты остальных': E(r.drop(200), { dest: 'othersU' }),
+    'вне 300 → монеты остальных': E(r.deep(300), { dest: 'othersU' }),
+    'вне 500 → монеты остальных': E(r.deep(500), { dest: 'othersU' }),
+    'rel365 < −50 и объём < 25% → BTC': E(r.lagliq(50)),
+  }; },
   r5: (PF) => { const r = R(PF), E = PF.exitM; return {
     'падение 200 → резерв (кэш)': E(r.drop(200), { dest: 'cash' }),
     'падение 200 → резервы остальных': E(r.drop(200), { dest: 'others' }),
