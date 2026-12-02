@@ -2,10 +2,10 @@
 const fs = require('fs');
 module.exports = function apply(A, flat = false, src = null) {
   const OPT = src || A.OPT; if (!OPT) return;
-  const cal = JSON.parse(fs.readFileSync(A.LOG + 'cal.json', 'utf8'));
+  const cal = JSON.parse(fs.readFileSync(__dirname + '/cache/c10a_cal.json', 'utf8'));
   const sm = {}; for (const cur of A.COINS) { const s = OPT.smile_all[cur] || OPT.smile_all.BTC; sm[cur] = A.ZK.map((z) => (s[String(z)] ? s[String(z)][0] : NaN)); for (let k = 0; k < sm[cur].length; k++) if (!isFinite(sm[cur][k])) sm[cur][k] = OPT.smile_all.BTC[String(A.ZK[k])][0]; }
   const tm = OPT.term.BTC, term = {}; for (const d of [3, 7, 14, 30, 60]) term[d] = tm[String(d)] ? tm[String(d)][0] / tm['30'][0] : 1;
-  const k = {}; for (const cur of A.COINS) k[cur] = (cal[cur] && (cal[cur].k_all || cal[cur].k_pre2021)) || cal.BTC.k_all;
+  const k = {}; for (const cur of A.COINS) k[cur] = (cal[cur] && (cal[cur].k_pre2021 || cal[cur].k_all)) || cal.BTC.k_all; // до DVOL — коэффициент периода до 2021 (у SOL — весь период сделок)
   A.setIV({ rA: cal.BTC.rA, rAE: cal.ETH && cal.ETH.rA, k, smile: sm, flat, term });
   // спред: p75 эффективного полуспреда тейкера по |z| (2019–2025, медиана по годам, BTC и ETH)
   const ks = [0.5, 1.5, 2.5, 3.5], v = ks.map(() => []);

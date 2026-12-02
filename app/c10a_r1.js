@@ -4,7 +4,7 @@
 const A = require('./c10a_lib.js'); const { XS, S, C8, P, C } = A;
 const arg = process.argv.slice(2);
 A.tee('r1' + (arg.length ? '_' + arg.join('_') : ''));
-require('./c10a_cal_apply.js')(A, arg.includes('flat'), A.OPT || JSON.parse(require('fs').readFileSync(A.LOG + 'opt_partial.json', 'utf8')));
+console.log(JSON.stringify(require('./c10a_cal_apply.js')(A, arg.includes('flat'))));
 const pr = arg.includes('cons') ? 'cons' : 'central', o = A.mkOpt({}, pr);
 for (const X of XS) {
   const tr = P.edge(X, C8, 0, 'full', true, C.polW).tr, sig = new Int8Array(X.n); for (const t of tr) sig[t.i] = t.s; // 1 — покупка из резерва, −1 — продажа
