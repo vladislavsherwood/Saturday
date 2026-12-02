@@ -114,7 +114,7 @@ def _bt(o, h, l, c, sig, mode, tp, sl, hold, delay, fee_in, fee_tp, fee_out, slp
                     ex = min(S, o[k]) if not first else S; ex *= (1 - slp); fe = fee_out; break
                 if s < 0 and h[k] >= S:
                     ex = max(S, o[k]) if not first else S; ex *= (1 + slp); fe = fee_out; break
-            if T > 0:
+            if T > 0 and not (first and mode == 1):   # лимитный вход: максимум свечи входа мог быть ДО провала — тейк в ней не засчитываем
                 if s > 0 and h[k] > T * (1 + 1e-4):
                     ex = T; fe = fee_tp; break
                 if s < 0 and l[k] < T * (1 - 1e-4):
@@ -172,7 +172,9 @@ def collect(mk, coins, part=None, tf=5, **kw):
         for dl in (0, 1):
             tr = bt(d, sig, delay=dl, **kw)
             if len(tr) and part:
-                t = d["t"][tr[:, 1].astype(int)]; tr = tr[(t < SPLIT) if part == "dev" else (t >= SPLIT)]
+                t = d["t"][tr[:, 1].astype(int)]
+                if isinstance(part, tuple): tr = tr[(t >= part[0]) & (t < part[1])]
+                else: tr = tr[(t < SPLIT) if part == "dev" else (t >= SPLIT)]
             v = np.log1p(tr[:, 4]).sum() if len(tr) else 0.0
             if best is None or v < best[0]: best = (v, tr)
         tr = best[1]
@@ -193,3 +195,25 @@ def report(name, T, years=(2020, 2021, 2022, 2023, 2024, 2025, 2026)):
     pos = sum(v > 0 for v in cs.values()); g = r[r > 0].sum(); b = -r[r < 0].sum()
     print(f"{name:58s} n {len(r):5d} Σ {tot:+6.2f} ср {r.mean() * 1e4:+6.1f} б.п. + {np.mean(r > 0):.0%} PF {g / max(b, 1e-9):5.2f} | без 10 дн {ex:+6.2f} | {by_y} | монет + {pos}/{len(cs)}")
     return {"n": len(r), "sum": tot, "avg": float(r.mean()), "ex10": ex, "pos": pos, "coins": len(cs), "years": {int(y): float(np.log1p(r[yr == y]).sum()) for y in set(yr)}, "bycoin": cs}
+
+
+# новый раздел периодов (после круга 3): старый 2020–2023, подбор 2024-01 … 2026-05, отложенная проверка 2026-06 … 2026-11
+OLD = (1577836800000, 1704067200000)
+DEV2 = (1704067200000, 1780272000000)
+HOLD = (1780272000000, 1798761600000)
+_PLAN = None
+
+
+def plan_day(d):
+    """act дневного плана combo7 за ВЧЕРА для каждой свечи (сегодняшнее решение известно только после закрытия дня)"""
+    global _PLAN
+    if _PLAN is None:
+        import json
+        _PLAN = json.load(open(os.path.join(DIR, "plan7.json")))
+    P = _PLAN.get(d["sym"])
+    if P is None: return np.ones(len(d["t"]))
+    import datetime as _dt
+    dd = np.array([(_dt.date.fromisoformat(x) - _dt.date(1970, 1, 1)).days for x in P["d"]]); a = np.array([1.0 if x is None else x for x in P["a"]])
+    day = d["t"] // 86400000; j = np.searchsorted(dd, day - 1)
+    ok = (j < len(dd)) & (dd[np.minimum(j, len(dd) - 1)] == day - 1)
+    return np.where(ok, a[np.minimum(j, len(dd) - 1)], 1.0)
