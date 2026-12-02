@@ -2,7 +2,7 @@
    субсчёт монеты: взнос с te − 365 дн (позиция и резерв к моменту выхода уже есть), combo8 до конца данных; основа против «продать → BTC (и взнос → BTC)».
    Δ = лог(стоимость с выходом / без), вложено одинаково. Ложный выход — через 2 года после te монета к BTC ≥ ×2 или в пути ≥ ×3. node app/c10d_fx.js */
 const PF = require('./c10d_pf.js'); const SETS = require('./c10d_sets.js'); const Z = PF.Z; const { T, D, coin, RK, STAB } = Z;
-Z.tee('fx');
+Z.tee('fx' + (process.env.CLEAN2 ? '_c2' : '') + (process.env.NOLOW ? '_nolow' : ''));
 const R = SETS.R(PF);
 const ids = require('fs').readdirSync(__dirname + '/cache/c10d_d').map((f) => +f.replace('.json', '')).filter((id) => !STAB[id] && RK[id] && Math.min(...RK[id]) <= 110);
 const rules = { 'падение 200': R.drop(200), 'вне 300 (была в 100 за 2 г.)': R.deep(300), 'rel365 < −50 и объём < 25%': R.lagliq(50), 'к BTC < −95% от макс. + минимум': R.ddlow(95) };

@@ -41,6 +41,10 @@ function build(id, rows, seg) { // rows: [[t, c, h, l, vol, mcap]] по возр
   if (!build.noclip) { // чистая выборка: одиночные сбойные закрытия (×5 и назад) — среднее соседей; минимум ≥ 0,4 × вчерашнего закрытия; максимум ≤ 2,5 × max(вчера, сегодня)
     for (let i = 1; i + 1 < n; i++) { const u = c[i] / c[i - 1], d_ = c[i + 1] / c[i]; if ((u > 5 && d_ < 0.25) || (u < 0.2 && d_ > 4)) { c[i] = Math.sqrt(c[i - 1] * c[i + 1]); h[i] = Math.max(c[i], Math.min(h[i], c[i] * 1.2)); l[i] = Math.min(c[i], Math.max(l[i], c[i] / 1.2)); } }
     for (let i = 1; i < n; i++) { l[i] = Math.min(c[i], Math.max(l[i], 0.4 * c[i - 1])); h[i] = Math.max(c[i], Math.min(h[i], 2.5 * Math.max(c[i - 1], c[i]))); } }
+  if (process.env.CLEAN2) { // круг 6: «пила» сбойных закрытий у неликвидных монет (±40% и назад, сериями) — закрытие, отклонившееся от медианы 5 дней (i−2…i+2) больше чем в 1,5 раза, заменяется медианой
+    const o = Float64Array.from(c); for (let i = 0; i < n; i++) { const a = []; for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) a.push(o[k]); a.sort((x, y) => x - y); const m = a[a.length >> 1];
+      if (c[i] > 1.5 * m || c[i] < m / 1.5) { c[i] = m; h[i] = Math.max(m, Math.min(h[i], m * 1.2)); l[i] = Math.min(m, Math.max(l[i], m / 1.2)); } }
+    for (let i = 1; i < n; i++) { l[i] = Math.min(c[i], Math.max(l[i], 0.4 * c[i - 1])); h[i] = Math.max(c[i], Math.min(h[i], 2.5 * Math.max(c[i - 1], c[i]))); } }
   if (process.env.NOLOW) for (let i = 0; i < n; i++) { h[i] = c[i]; l[i] = c[i]; } // проверка без внутридневных минимумов/максимумов (круг 9)
   I.t = Float64Array.from({ length: n }, (_, i) => t0 + i); I.c = c; I.h = h; I.l = l; I.vol$ = v; I.mcap = mc; I.btcp = B.c.subarray(a, a + n);
   X.t = I.t; X.c = c; X.h = h; X.l = l;
