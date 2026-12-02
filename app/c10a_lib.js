@@ -62,7 +62,7 @@ const basis = (X, i) => { const b = X.ind.c8_basis[i]; return isFinite(b) ? Math
 let SPR = { k: [0.5, 1.5, 2.5, 3.5], v: [0.03, 0.05, 0.08, 0.12] };
 const sprFn = (mult = 1) => (z) => { const a = Math.abs(z); let v = SPR.v[SPR.v.length - 1]; for (let k = 0; k < SPR.k.length; k++) if (a <= SPR.k[k]) { v = SPR.v[k]; break; } return Math.min(0.9, v * mult); };
 const PRICE = { central: { iv: 1, spr: 1 }, cons: { iv: 0.9, spr: 2 } };
-function mkOpt(o = {}, pr = 'central') { const P_ = PRICE[pr] || pr; return { iv: ivFn(P_.iv), spr: sprFn(P_.spr), basis, y: yTB, ...o }; }
+function mkOpt(o = {}, pr = 'central') { const P_ = PRICE[pr || 'central'] || pr; return { iv: ivFn(P_.iv), spr: sprFn(P_.spr), basis, y: yTB, ...o }; }
 // ---------- прогоны ----------
 const pol = C.polW;
 const run1 = (X, lag, part, opt, rec) => S.edge(X, C8, lag, part, pol, opt, rec).lg;
