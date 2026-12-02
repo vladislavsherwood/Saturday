@@ -5,13 +5,24 @@ const R = (PF) => { const { rkBest, rkAgo } = PF, I = (X, k, i) => X.ind[k][i];
     // быстрое падение ранга: 13 недель подряд вне первых R мест, а год назад было в первых 100
     drop: (r = 200, w = 13, was = 100) => (X, i) => X.name !== 'BTC' && rkBest(X, i, w) > r && rkAgo(X, i, 52) <= was,
     // глубокая смерть: 13 недель подряд вне первых R мест
-    deep: (r = 300, w = 13) => (X, i) => X.name !== 'BTC' && rkBest(X, i, w) > r,
-    rkliq: (r = 200, v = 0.25) => (X, i) => X.name !== 'BTC' && rkBest(X, i, 13) > r && I(X, 'liq90', i) < v,
+    deep: (r = 300, w = 13, was = 100) => (X, i) => X.name !== 'BTC' && rkBest(X, i, w) > r && rkBest(X, i, 104) <= was, // с круга 5: монета была в первых 100 за 2 года (иначе срабатывает на молодых монетах до входа в рейтинг)
+    rkliq: (r = 200, v = 0.25) => (X, i) => X.name !== 'BTC' && rkBest(X, i, 13) > r && rkBest(X, i, 104) <= 100 && I(X, 'liq90', i) < v,
     lagliq: (l = 50, v = 0.25) => (X, i) => X.name !== 'BTC' && I(X, 'age', i) > 365 && I(X, 'rel365', i) < -l && I(X, 'liq90', i) < v,
     ddlow: (d = 95, w = 30) => (X, i) => X.name !== 'BTC' && I(X, 'rbdd', i) > d && I(X, 'lowb', i) <= w,
   }; };
 module.exports = {
   base: () => ({}),
+  r4x: (PF) => { const r = R(PF), E = PF.exitM; return { 'падение 200 → BTC': E(r.drop(200)), 'вне 300 13 нед → BTC': E(r.deep(300)), 'падение 200: только взнос → BTC': E(r.drop(200), { act: 'stop' }) }; },
+  r5: (PF) => { const r = R(PF), E = PF.exitM; return {
+    'падение 200 → резерв (кэш)': E(r.drop(200), { dest: 'cash' }),
+    'падение 200 → резервы остальных': E(r.drop(200), { dest: 'others' }),
+    'падение 200 → монеты остальных': E(r.drop(200), { dest: 'othersU' }),
+    'вне 300 → резерв (кэш)': E(r.deep(300), { dest: 'cash' }),
+    'вне 300 → резервы остальных': E(r.deep(300), { dest: 'others' }),
+    'вне 300 → монеты остальных': E(r.deep(300), { dest: 'othersU' }),
+    'падение 200: только взнос → остальным': E(r.drop(200), { act: 'stop', dest: 'others' }),
+    'вне 300: только взнос → остальным': E(r.deep(300), { act: 'stop', dest: 'others' }),
+  }; },
   r4: (PF) => { const r = R(PF), E = PF.exitM; return {
     'падение 200 (год назад ≤100) → BTC': E(r.drop(200)),
     'падение 150 (год назад ≤100) → BTC': E(r.drop(150)),

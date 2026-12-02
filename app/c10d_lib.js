@@ -41,6 +41,7 @@ function build(id, rows, seg) { // rows: [[t, c, h, l, vol, mcap]] по возр
   if (!build.noclip) { // чистая выборка: одиночные сбойные закрытия (×5 и назад) — среднее соседей; минимум ≥ 0,4 × вчерашнего закрытия; максимум ≤ 2,5 × max(вчера, сегодня)
     for (let i = 1; i + 1 < n; i++) { const u = c[i] / c[i - 1], d_ = c[i + 1] / c[i]; if ((u > 5 && d_ < 0.25) || (u < 0.2 && d_ > 4)) { c[i] = Math.sqrt(c[i - 1] * c[i + 1]); h[i] = Math.max(c[i], Math.min(h[i], c[i] * 1.2)); l[i] = Math.min(c[i], Math.max(l[i], c[i] / 1.2)); } }
     for (let i = 1; i < n; i++) { l[i] = Math.min(c[i], Math.max(l[i], 0.4 * c[i - 1])); h[i] = Math.max(c[i], Math.min(h[i], 2.5 * Math.max(c[i - 1], c[i]))); } }
+  if (process.env.NOLOW) for (let i = 0; i < n; i++) { h[i] = c[i]; l[i] = c[i]; } // проверка без внутридневных минимумов/максимумов (круг 9)
   I.t = Float64Array.from({ length: n }, (_, i) => t0 + i); I.c = c; I.h = h; I.l = l; I.vol$ = v; I.mcap = mc; I.btcp = B.c.subarray(a, a + n);
   X.t = I.t; X.c = c; X.h = h; X.l = l;
   const rmx = (w) => Float64Array.from(c, (_, i) => { let m = -Infinity; for (let k = Math.max(0, i - w + 1); k <= i; k++) m = Math.max(m, c[k]); return m; }), rmn = (w) => Float64Array.from(c, (_, i) => { let m = Infinity; for (let k = Math.max(0, i - w + 1); k <= i; k++) m = Math.min(m, c[k]); return m; });
