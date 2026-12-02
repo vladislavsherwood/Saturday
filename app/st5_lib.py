@@ -130,9 +130,9 @@ def _bt(o, h, l, c, sig, mode, tp, sl, hold, delay, fee_in, fee_tp, fee_out, slp
     return out[:m]
 
 
-def bt(d, sig, tp=0.0, sl=0.0, hold=48, delay=0, limit=None, cool=0, tp_maker=True):
+def bt(d, sig, tp=0.0, sl=0.0, hold=48, delay=0, limit=None, cool=0, tp_maker=True, xslip=0.0):
     n = len(d["c"]); a = lambda x: np.broadcast_to(np.asarray(x, float), (n,)).copy()  # noqa: E731
-    s = slip(d["sym"]); mode = 0 if limit is None else 1
+    s = slip(d["sym"]) + xslip; mode = 0 if limit is None else 1
     fee_in = TAKER if mode == 0 else MAKER; fee_tp = MAKER if tp_maker else TAKER + s
     lim = a(0.0) if limit is None else np.nan_to_num(np.asarray(limit, float))
     return _bt(d["o"], d["h"], d["l"], d["c"], np.nan_to_num(np.asarray(sig, float)).astype(np.float64), mode, a(tp), a(sl), int(hold), int(delay),
@@ -152,3 +152,44 @@ def worst(d, sig, **kw):
     """худший из задержек 0/1 по сумме лог-доходов"""
     a = bt(d, sig, delay=0, **kw); b = bt(d, sig, delay=1, **kw)
     return a if np.log1p(a[:, 4]).sum() <= np.log1p(b[:, 4]).sum() else b
+
+
+def first(cond):
+    cond = np.nan_to_num(cond, nan=0).astype(bool); return cond & ~np.r_[False, cond[:-1]]
+
+
+def zret(d, k, w=3 * 288):
+    """z-доходность за k свечей: лог-доходность / (σ свечи за w свечей × √k)"""
+    return ret_k(d, k) / (roll_std(lr(d), w) * np.sqrt(k))
+
+
+def collect(mk, coins, part=None, tf=5, **kw):
+    """сделки по монетам: худший из задержек 0/1 внутри части part ('dev' / 'test' / None). Возвращает список (монета, день, доход)"""
+    T = []
+    for s in coins:
+        if not os.path.exists(os.path.join(DIR, f"{s}.npz")): continue
+        d = load(s, tf); sig = mk(d); best = None
+        for dl in (0, 1):
+            tr = bt(d, sig, delay=dl, **kw)
+            if len(tr) and part:
+                t = d["t"][tr[:, 1].astype(int)]; tr = tr[(t < SPLIT) if part == "dev" else (t >= SPLIT)]
+            v = np.log1p(tr[:, 4]).sum() if len(tr) else 0.0
+            if best is None or v < best[0]: best = (v, tr)
+        tr = best[1]
+        T += [(s, int(d["t"][int(a[1])] // 86400000), a[4]) for a in tr]
+    return T
+
+
+def report(name, T, years=(2020, 2021, 2022, 2023, 2024, 2025, 2026)):
+    if not T: print(f"{name:58s} нет сделок"); return None
+    r = np.array([x[2] for x in T]); day = np.array([x[1] for x in T]); sy = [x[0] for x in T]
+    yr = (day * 86400 // 31557600 + 1970).astype(int)
+    dsum = {}
+    for dd, x in zip(day, r): dsum[dd] = dsum.get(dd, 0) + np.log1p(x)
+    tot = float(np.log1p(r).sum()); ex = tot - sum(sorted(dsum.values(), reverse=True)[:10])
+    by_y = " ".join(f"{y}:{np.log1p(r[yr == y]).sum():+.2f}" for y in years if (yr == y).any())
+    cs = {}
+    for c, x in zip(sy, r): cs[c] = cs.get(c, 0) + np.log1p(x)
+    pos = sum(v > 0 for v in cs.values()); g = r[r > 0].sum(); b = -r[r < 0].sum()
+    print(f"{name:58s} n {len(r):5d} Σ {tot:+6.2f} ср {r.mean() * 1e4:+6.1f} б.п. + {np.mean(r > 0):.0%} PF {g / max(b, 1e-9):5.2f} | без 10 дн {ex:+6.2f} | {by_y} | монет + {pos}/{len(cs)}")
+    return {"n": len(r), "sum": tot, "avg": float(r.mean()), "ex10": ex, "pos": pos, "coins": len(cs), "years": {int(y): float(np.log1p(r[yr == y]).sum()) for y in set(yr)}, "bycoin": cs}
