@@ -29,7 +29,10 @@ function atmArr(X, p = IVP) {
   return o;
 }
 let ATM = new Map();
-function setIV(p = {}) { Object.assign(IVP, p); ATM = new Map(XS.map((X) => [X.name, atmArr(X)])); }
+function setIV(p = {}) { Object.assign(IVP, p); ATM = new Map(XS.map((X) => [X.name, atmArr(X)]));
+  for (const X of XS) { const a = ATM.get(X.name), o = new Float64Array(X.n).fill(NaN); for (let i = 120; i < X.n; i++) { let b = 0, m = 0; for (let k = Math.max(0, i - 364); k <= i; k++) { m++; if (a[k] <= a[i]) b++; } o[i] = b / m; } X.ind.c10_ivp = o; } } // c10_ivp — перцентиль своей ATM IV за 365 дн
+// семья правила combo8 (как c7: fam7) — для условий «только вершина/эйфория» и т. п.
+const FAMC = new Map(); const famOf = (r) => { if (!FAMC.has(r)) FAMC.set(r, C.fam7(r)); return FAMC.get(r); };
 const ZK = [-3.5, -2.75, -2.25, -1.75, -1.25, -0.75, -0.25, 0.25, 0.75, 1.25, 1.75, 2.25, 2.75, 3.5];
 function smileAt(z, sm) { if (!sm || IVP.flat) return 1; const zs = Math.max(ZK[0], Math.min(ZK[ZK.length - 1], z)); for (let k = 0; k < ZK.length - 1; k++) if (zs <= ZK[k + 1]) { const a = sm[k], b = sm[k + 1], w = (zs - ZK[k]) / (ZK[k + 1] - ZK[k]); return a + (b - a) * w; } return sm[sm.length - 1]; }
 function termAt(d) { const ks = [3, 7, 14, 30, 60]; if (d <= 3) return IVP.term[3]; if (d >= 60) return IVP.term[60]; for (let k = 0; k < ks.length - 1; k++) if (d <= ks[k + 1]) { const w = (d - ks[k]) / (ks[k + 1] - ks[k]); return IVP.term[ks[k]] + (IVP.term[ks[k + 1]] - IVP.term[ks[k]]) * w; } return 1; }
@@ -58,4 +61,4 @@ const f3 = (x) => (x >= 0 ? '+' : '') + x.toFixed(3);
 function line(nm, d) { const m = (pt) => COINS.reduce((s, c) => s + d[c][pt], 0) / COINS.length; return `${nm.padEnd(34)} ${COINS.map((c) => `${c} ${f3(d[c].full)}`).join(' ')} | ср ${f3(m('full'))} | h1 ${COINS.map((c) => f3(d[c].h1)).join(' ')} | h2 ${COINS.map((c) => f3(d[c].h2)).join(' ')}`; }
 const mean = (d, pt = 'full') => COINS.reduce((s, c) => s + d[c][pt], 0) / COINS.length;
 setIV();
-module.exports = { N, C, L, P, C8, T, S, LOG, tee, COINS, XS, day, year, TB, EARN, yTB, yEARN, OPT, IVP, setIV, ATM: () => ATM, ivFn, sprFn, basis, mkOpt, PRICE, run1, worst, base, delta, EPS, offWin, fromDate, dd, f3, line, mean, pol, setSPR: (s) => (SPR = s), getSPR: () => SPR, smileAt, ZK };
+module.exports = { famOf, N, C, L, P, C8, T, S, LOG, tee, COINS, XS, day, year, TB, EARN, yTB, yEARN, OPT, IVP, setIV, ATM: () => ATM, ivFn, sprFn, basis, mkOpt, PRICE, run1, worst, base, delta, EPS, offWin, fromDate, dd, f3, line, mean, pol, setSPR: (s) => (SPR = s), getSPR: () => SPR, smileAt, ZK };

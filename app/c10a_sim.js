@@ -61,6 +61,7 @@ function edge(X, S, lag, part = 'full', pol = null, opt = null, rec = null) {
       if (p > x.K) { const pay = (p - x.K) * x.n, df = Math.min(DFEE * p * x.n, CAP * pay); if (D) { D.payC = (D.payC || 0) + pay + df; D.asC = (D.asC || 0) + 1; }
         if (o.ccSettle === 'keep') cash -= pay + df; // доплатить из резерва, монеты остаются (если хватает)
         else { const u = Math.min(units, x.n); units -= u; cash += u * p * (1 - FEE) - pay - df; } } // продать монеты по рынку, отдать разницу = продажа по страйку
+      else if (x.fill) { const u = Math.min(units, x.n); units -= u; cash += u * p * (1 - FEE); if (D) D.fillC = (D.fillC || 0) + 1; } // fill: колл не исполнен — продажа сигнала доделывается спотом в день экспирации
       x.n = 0;
     }
     if (cash < 0) { const u = Math.min(units, -cash / p / (1 - FEE)); units -= u; cash += u * p * (1 - FEE); } // не хватило кэша — продать монеты
@@ -77,10 +78,10 @@ function edge(X, S, lag, part = 'full', pol = null, opt = null, rec = null) {
     if (a < 0) {
       let f = -a; // доля позиции к продаже
       // покрытый колл вместо части продажи: φ·f позиции — продать колл, остальное — спот
-      const cc = o.cc && on(i) && j >= 0 && (!o.cc.when || o.cc.when(X, j, a)) ? o.cc : null;
+      const cc = o.cc && on(i) && j >= 0 && (!o.cc.when || o.cc.when(X, j, a, R[q].r)) ? o.cc : null;
       if (cc) {
         const free = units - covered(), nC = Math.min(free, cc.phi * f * units);
-        if (nC > 0) { const d = cc.d, K = p * (1 + cc.m), qt = quote(o, X, i, 'C', K, d); cash += nC * qt.bid; calls.push({ n: nC, K, e: i + d }); if (D) { D.prem = (D.prem || 0) + nC * qt.bid; D.nC = (D.nC || 0) + 1; } }
+        if (nC > 0) { const d = cc.d, K = p * (1 + cc.m), qt = quote(o, X, i, 'C', K, d); cash += nC * qt.bid; calls.push({ n: nC, K, e: i + d, fill: cc.fill }); if (D) { D.prem = (D.prem || 0) + nC * qt.bid; D.nC = (D.nC || 0) + 1; } }
         f = f * (1 - cc.phi);
       }
       let u = f * units, free = units - covered();
@@ -94,7 +95,7 @@ function edge(X, S, lag, part = 'full', pol = null, opt = null, rec = null) {
       if (pol && pol.extra && j >= 0) { const k = pol.extra({ X, j, before, st }); if (k > 0) rel += Math.min(1, k) * before; }
       let tot = want + rel;
       // проданный пут вместо части покупки из резерва (только сверх взноса): ψ·(tot − UNIT) — под залог
-      const cs = o.csp && on(i) && j >= 0 && tot > UNIT + 1e-9 && (!o.csp.when || o.csp.when(X, j, a)) ? o.csp : null;
+      const cs = o.csp && on(i) && j >= 0 && tot > UNIT + 1e-9 && (!o.csp.when || o.csp.when(X, j, a, q >= 0 ? R[q].r : null)) ? o.csp : null;
       if (cs) {
         const A = Math.min(cs.psi * (tot - UNIT), Math.max(0, cash - UNIT));
         if (A > 0) { const d = cs.d, K = p * (1 - cs.m), n = A / K, qt = quote(o, X, i, 'P', K, d); cash -= A; lock += A; cash += n * qt.bid; puts.push({ n, K, e: i + d, coll: A }); if (D) { D.prem = (D.prem || 0) + n * qt.bid; D.nP = (D.nP || 0) + 1; } tot -= A; }
