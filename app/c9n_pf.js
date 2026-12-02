@@ -9,7 +9,10 @@ const LIT = K.makeCoin('LIT', 'ohlcv_LIT39125_USD.json', 'alt');
 const UW = { ETH: 3, SOL: 3, USELESS: 1, FARTCOIN: 1 };
 const USER = [...C.MINE, 'LIT'].map((nm) => ({ X: nm === 'LIT' ? LIT : C.BY[nm], w: UW[nm] || 2 }));
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-function randPorts(n, seed = 9) { const r = rng(seed), out = []; for (let p = 0; p < n; p++) { const m = 8 + Math.floor(r() * 8), idx = new Set(); while (idx.size < m) idx.add(Math.floor(r() * U.length)); out.push([...idx].map((k) => ({ X: U[k], w: 2 }))); } return out; }
+// «чистая» выборка (круг 4): без монет, у которых > 3 дней с минимумом дня ниже 40% вчерашнего закрытия (сбойные минимумы в данных — ловушка для фитилей «покупает» по ним; 25 монет)
+const badWick = (X) => { let w = 0; for (let i = 1; i < X.n; i++) if (X.l[i] < 0.4 * X.c[i - 1]) w++; return w > 3; };
+const UC = U.filter((X) => !badWick(X));
+function randPorts(n, seed = 9, clean = false) { const V = clean ? UC : U, r = rng(seed), out = []; for (let p = 0; p < n; p++) { const m = 8 + Math.floor(r() * 8), idx = new Set(); while (idx.size < m) idx.add(Math.floor(r() * V.length)); out.push([...idx].map((k) => ({ X: V[k], w: 2 }))); } return out; }
 const TEND = Math.max(...U.map((X) => X.t[X.n - 1]));
 function starts(a = '2018-01-01', b = '2026-05-15', step = 30) { const o = []; for (let t = T(a); t <= T(b); t += step) o.push(t); return o; }
 const SF = starts(), SH1 = starts('2018-01-01', '2021-07-01'), H1END = T('2021-12-31'), H2FROM = T('2022-01-01');
@@ -40,6 +43,12 @@ const M = {
   bottom: (lam, strong = false) => () => ({ day(ctx) { const ks = live(ctx), B = [], I = [];
       for (const k of ks) { const pk = ctx.st[k].peek(); if (!pk) continue; const X = ctx.coins[k].X; const sig = pk.a > 1 && (!strong || X.ind.c8_nbuy[pk.j] > 2.5); if (sig) B.push(k); else if (pk.a >= 0 && pk.a <= 1) I.push(k); }
       if (!B.length || !I.length) return; let m = 0; for (const k of I) { const x = lam * ctx.st[k].cash; ctx.st[k].cash -= x; m += x; } give(ctx, m, B, 0); } }),
+  // мягкий общий резерв: каждый день доля rho резерва каждой монеты уходит в котёл и делится по вложенному × силе (rho 1 = pool); minAge — участвуют только монеты старше minAge дн
+  poolS: (rho, g = 0, minAge = 0) => () => ({ day(ctx) { const ks = live(ctx).filter((k) => { const X = ctx.coins[k].X, s = ctx.st[k]; return X.ind.age[Math.min(X.n - 1, s.i - 1)] >= minAge; }); if (ks.length < 2) return;
+      let tot = 0; for (const k of ks) { const x = rho * ctx.st[k].cash; ctx.st[k].cash -= x; tot += x; } give(ctx, tot, ks, g); } }),
+  // уравнитель на дне: если завтра покупка из резерва у ≥ 2 монет, их резервы выравниваются по вложенному (× сила) — монеты с полным резервом делятся с пустыми
+  eqbot: (g = 0) => () => ({ day(ctx) { const B = []; for (const k of live(ctx)) { const pk = ctx.st[k].peek(); if (pk && pk.a > 1) B.push(k); } if (B.length < 2) return;
+      let tot = 0; for (const k of B) { tot += ctx.st[k].cash; ctx.st[k].cash = 0; } give(ctx, tot, B, g); } }),
   // перекрёстный импульс взноса: раз в every дней веса взноса = базовый × clamp(exp(g · (лог-рост монеты за w дн − медиана портфеля)), 1/c, c), сумма взносов дня та же
   xmom: (g, w = 90, every = 30, cl = 2) => () => { let f = null, last = -1e9; return { unit(ctx, k) {
       if (ctx.t - last >= every || !f) { last = ctx.t; const ks = live(ctx).concat(ctx.act).filter((v, n, a) => a.indexOf(v) === n); const r = {};
@@ -65,4 +74,4 @@ const M = {
 // механизм, выключенный в окне дат [a, b] (проверка «без эпизода»)
 M.off = (mf, a, b) => () => { const m = mf(), ta = T(a), tb = T(b); return { day: m.day ? (ctx) => { if (ctx.t < ta || ctx.t > tb) m.day(ctx); } : undefined,
   unit: m.unit ? (ctx, k) => { const u = m.unit(ctx, k); return ctx.t < ta || ctx.t > tb ? u : ctx.coins[k].w * ctx.UNIT; } : undefined }; };
-module.exports = { N, U, USER, LIT, randPorts, evalPort, summ, q, M, SF, SH1, H1END, H2FROM, starts, TEND };
+module.exports = { UC, badWick, N, U, USER, LIT, randPorts, evalPort, summ, q, M, SF, SH1, H1END, H2FROM, starts, TEND };
