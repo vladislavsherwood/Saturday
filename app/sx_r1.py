@@ -60,7 +60,7 @@ def RS(z, tpm, slm, H):
 def TF(fast, slow, m, sides="LS"):
     def mk(d):
         sg, B = sig_(d); c = pd.Series(d["c"]); ef = c.ewm(span=fast, adjust=False).mean().values; es = c.ewm(span=slow, adjust=False).mean().values
-        x = np.sign(ef - es); x[:slow] = 0; cr = np.r_[0, np.diff(x)] != 0; s = np.where(cr, x, 0.0)
+        x = np.sign(ef - es); x[:slow] = 0; x[~np.isfinite(sg)] = 0; cr = np.r_[0, np.diff(x)] != 0; s = np.where(cr, x, 0.0)
         if "L" not in sides: s[s > 0] = 0
         if "S" not in sides: s[s < 0] = 0
         return s, {"trail": m * sg * np.sqrt(4 * B) if m else 0.0, "hold": 10 ** 7, "rev": 1}

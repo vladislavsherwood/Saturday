@@ -59,8 +59,8 @@ def _bt2(o, h, l, c, sig, mode, lim, tp, sl, trail, hold, delay, fee_in, fee_tp,
             if s > 0: best = max(best, h[k])
             else: best = min(best, l[k])
             k += 1
-        if ex < 0:
-            break
+        if ex < 0:   # данные кончились — закрываем по последнему закрытию
+            k = n - 1; ex = c[k] * (1 - s * slp); why = 5
         r = s * (ex / px - 1) - fee_in - fe
         out[m, 0] = i; out[m, 1] = j; out[m, 2] = k; out[m, 3] = s; out[m, 4] = r; out[m, 5] = why; m += 1
         nxt = k + cool; i = k if rev == 1 and why == 4 else k + 1
