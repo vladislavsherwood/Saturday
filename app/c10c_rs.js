@@ -38,6 +38,19 @@ const SETS = {
     for (const thr of [5, 10]) for (const n of [14, 30]) evalRule(`E продажи ×2 за ${n} дн ≥${thr}%`, Ef(n, thr, 2)); },
 };
 module.exports = { A, B, Cf, D, Ef, SETS };
+// круг 8: контроль для D/E — то же усиление продаж без расписания (всегда / молодые монеты), плацебо-сдвиги дат
+const Dall = (m, cond) => () => mkPol({ extra: (ctx, f, a) => { const { X, j } = ctx; if (!(ON(X, j) && cond(X, j))) return a; return a < 0 ? sell(a, m) : a > 1 ? buy(a, 1 / m) : a; } });
+SETS.r8 = () => {
+  evalRule('контроль: продажи ×1,5 / покупки ×⅔ всегда', Dall(1.5, () => true));
+  evalRule('контроль: то же при возрасте < 730 дн', Dall(1.5, (X, j) => X.ind.age[j] < 730));
+  evalRule('контроль: то же при есть расписание', Dall(1.5, (X, j) => X.ind.ul_has[j] > 0));
+  evalRule('контроль: то же при rel180 < 0 (слабее BTC)', Dall(1.5, (X, j) => X.ind.rel180[j] < 0));
+  evalRule('D навес 180 > 10% ×1,5 (повтор)', D(180, 10, 1.5));
+  evalRule('D навес 90 > 10% ×1,5 (повтор)', D(90, 10, 1.5));
+  evalRule('D: только продажи ×1,5 (навес 180 > 10%)', () => mkPol({ extra: (ctx, f, a) => (a < 0 && ON(ctx.X, ctx.j) && at(ctx.X, 'ul_ov180', ctx.j) > 10 ? sell(a, 1.5) : a) }));
+  evalRule('D: только покупки ×⅔ (навес 180 > 10%)', () => mkPol({ extra: (ctx, f, a) => (a > 1 && ON(ctx.X, ctx.j) && at(ctx.X, 'ul_ov180', ctx.j) > 10 ? buy(a, 1 / 1.5) : a) }));
+};
+SETS.r8p = () => { evalRule('D навес 180 > 10% ×1,5', D(180, 10, 1.5)); evalRule('D навес 90 > 10% ×1,5', D(90, 10, 1.5)); evalRule('E продажи ×2 за 30 дн ≥5%', Ef(30, 5, 2)); evalRule('C продать 25% за 7 дн ≥10%', Cf(7, 10, 0.25)); };
 if (require.main === module) {
   const nm = process.argv[2]; N.tee('rs_' + nm + (SH ? '_sh' + SH : ''));
   console.log(`монет с расписанием (чистых, без BTC): ${R.COINS.length}; плацебо-сдвиг ${SH} дн`);
