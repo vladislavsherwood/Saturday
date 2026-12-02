@@ -23,13 +23,33 @@ const rv30 = (X) => { const c = X.c, o = new Float64Array(X.n).fill(NaN); for (l
 for (const X of XS) X.ind.c10_rv30 = rv30(X);
 /* параметры модели IV (уточняются в круге 1): rA — ATM/DVOL; k — ATM/RV30 там, где нет DVOL; smile — z → множитель; term — срок → множитель */
 const IVP = { rA: 0.95, k: { BTC: 1.1, ETH: 1.05, SOL: 1.05 }, smile: null, flat: false, term: { 3: 1, 7: 1, 14: 1, 30: 1, 60: 1 } };
+/* прокси IV там, где нет DVOL (круг 4): регрессия log ATM = b0 + b1·log RV7 + b2·log RV30 + b3·log RV90 + b4·log RV365 (обучена на BTC+ETH 2021+, ATM = rA × DVOL),
+   «якорь» — последняя выборка сделок Deribit (ATM сделок дня, ≤ 14 дн назад): ATM(t) = прокси(t) × ATMвыб(s) / прокси(s). p.proxy = 'k' — прежняя k × RV30. */
+const rvW = (X, w) => { const c = X.c, o = new Float64Array(X.n).fill(NaN); let s = 0; for (let i = 1; i < X.n; i++) { const r = Math.log(c[i] / c[i - 1]); s += r * r; if (i > w) { const q = Math.log(c[i - w] / c[i - w - 1]); s -= q * q; } if (i >= w) o[i] = Math.sqrt(Math.max(1e-6, (s / w) * 365)); } for (let i = 0; i < X.n; i++) if (!isFinite(o[i])) o[i] = NaN; return o; };
+for (const X of XS) { X.ind.c10_rv7 = rvW(X, 7); X.ind.c10_rv90 = rvW(X, 90); X.ind.c10_rv365 = rvW(X, 365); }
+const feat = (X, i) => { const I = X.ind, g = (a, b) => Math.log(isFinite(a[i]) ? a[i] : isFinite(b[i]) ? b[i] : I.c10_rv30[i]); return [1, g(I.c10_rv7, I.c10_rv30), Math.log(I.c10_rv30[i]), g(I.c10_rv90, I.c10_rv30), g(I.c10_rv365, I.c10_rv90)]; };
+function ols(rows, ys) { const k = rows[0].length, M = Array.from({ length: k }, () => new Float64Array(k + 1)); for (let r = 0; r < rows.length; r++) for (let a = 0; a < k; a++) { for (let b = 0; b < k; b++) M[a][b] += rows[r][a] * rows[r][b]; M[a][k] += rows[r][a] * ys[r]; }
+  for (let a = 0; a < k; a++) { let p = a; for (let r = a + 1; r < k; r++) if (Math.abs(M[r][a]) > Math.abs(M[p][a])) p = r; [M[a], M[p]] = [M[p], M[a]]; for (let r = 0; r < k; r++) if (r !== a) { const f = M[r][a] / M[a][a]; for (let c = a; c <= k; c++) M[r][c] -= f * M[a][c]; } }
+  return Array.from({ length: k }, (_, a) => M[a][k] / M[a][a]); }
+let BETA = null;
+function fitProxy(p) { const rows = [], ys = []; for (const X of XS.slice(0, 2)) { const dv = X.name === 'BTC' ? X.ind.op_dv : X.ind.op_dve, r = (X.name === 'ETH' && p.rAE) || p.rA; for (let i = 400; i < X.n; i++) if (isFinite(dv[i]) && dv[i] > 0) { rows.push(feat(X, i)); ys.push(Math.log((r * dv[i]) / 100)); } } BETA = ols(rows, ys); return BETA; }
+const proxyAt = (X, i) => Math.exp(feat(X, i).reduce((s, v, k) => s + v * BETA[k], 0));
 function atmArr(X, p = IVP) {
   const I = X.ind, dv = X.name === 'BTC' ? I.op_dv : X.name === 'ETH' ? I.op_dve : null, o = new Float64Array(X.n);
-  for (let i = 0; i < X.n; i++) { const v = dv ? dv[i] : NaN; o[i] = isFinite(v) && v > 0 ? (((X.name === 'ETH' && p.rAE) || p.rA) * v) / 100 : p.k[X.name] * I.c10_rv30[i]; }
+  const smp = new Map(); if (p.anchor && OPT && OPT.atm[X.name]) for (const [d, a] of Object.entries(OPT.atm[X.name])) smp.set(T(d), a);
+  let last = -1, ratio = 1;
+  for (let i = 0; i < X.n; i++) {
+    const v = dv ? dv[i] : NaN;
+    if (isFinite(v) && v > 0) { o[i] = (((X.name === 'ETH' && p.rAE) || p.rA) * v) / 100; continue; }
+    if (p.proxy === 'k' || !BETA) { o[i] = p.k[X.name] * I.c10_rv30[i]; continue; }
+    const px = proxyAt(X, i);
+    if (smp.has(I.t[i])) { last = i; ratio = smp.get(I.t[i]) / px; }
+    o[i] = px * (last >= 0 && i - last <= 14 ? ratio : 1);
+  }
   return o;
 }
 let ATM = new Map();
-function setIV(p = {}) { Object.assign(IVP, p); ATM = new Map(XS.map((X) => [X.name, atmArr(X)]));
+function setIV(p = {}) { Object.assign(IVP, p); if (IVP.proxy !== 'k' && IVP.rA) fitProxy(IVP); ATM = new Map(XS.map((X) => [X.name, atmArr(X)]));
   for (const X of XS) { const a = ATM.get(X.name), o = new Float64Array(X.n).fill(NaN); for (let i = 120; i < X.n; i++) { let b = 0, m = 0; for (let k = Math.max(0, i - 364); k <= i; k++) { m++; if (a[k] <= a[i]) b++; } o[i] = b / m; } X.ind.c10_ivp = o; } } // c10_ivp — перцентиль своей ATM IV за 365 дн
 // семья правила combo8 (как c7: fam7) — для условий «только вершина/эйфория» и т. п.
 const FAMC = new Map(); const famOf = (r) => { if (!FAMC.has(r)) FAMC.set(r, C.fam7(r)); return FAMC.get(r); };
@@ -61,4 +81,4 @@ const f3 = (x) => (x >= 0 ? '+' : '') + x.toFixed(3);
 function line(nm, d) { const m = (pt) => COINS.reduce((s, c) => s + d[c][pt], 0) / COINS.length; return `${nm.padEnd(34)} ${COINS.map((c) => `${c} ${f3(d[c].full)}`).join(' ')} | ср ${f3(m('full'))} | h1 ${COINS.map((c) => f3(d[c].h1)).join(' ')} | h2 ${COINS.map((c) => f3(d[c].h2)).join(' ')}`; }
 const mean = (d, pt = 'full') => COINS.reduce((s, c) => s + d[c][pt], 0) / COINS.length;
 setIV();
-module.exports = { famOf, N, C, L, P, C8, T, S, LOG, tee, COINS, XS, day, year, TB, EARN, yTB, yEARN, OPT, IVP, setIV, ATM: () => ATM, ivFn, sprFn, basis, mkOpt, PRICE, run1, worst, base, delta, EPS, offWin, fromDate, dd, f3, line, mean, pol, setSPR: (s) => (SPR = s), getSPR: () => SPR, smileAt, ZK };
+module.exports = { proxyAt, getBeta: () => BETA, famOf, N, C, L, P, C8, T, S, LOG, tee, COINS, XS, day, year, TB, EARN, yTB, yEARN, OPT, IVP, setIV, ATM: () => ATM, ivFn, sprFn, basis, mkOpt, PRICE, run1, worst, base, delta, EPS, offWin, fromDate, dd, f3, line, mean, pol, setSPR: (s) => (SPR = s), getSPR: () => SPR, smileAt, ZK };
