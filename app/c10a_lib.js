@@ -68,7 +68,7 @@ const pol = C.polW;
 const run1 = (X, lag, part, opt, rec) => S.edge(X, C8, lag, part, pol, opt, rec).lg;
 const worst = (X, part, opt) => Math.min(run1(X, 0, part, opt), run1(X, 1, part, opt));
 const BASE = new Map();
-function base(X, part, y = 'tb', from = null) { const k = X.name + part + y + (from ? 'f' : ''); if (!BASE.has(k)) BASE.set(k, worst(X, part, { y: y === 'tb' ? yTB : y === 'earn' ? yEARN : null, from })); return BASE.get(k); }
+function base(X, part, y = 'tb', from = null) { const k = X.name + part + y + (from ? 'f' + from(X) : ''); if (!BASE.has(k)) BASE.set(k, worst(X, part, { y: y === 'tb' ? yTB : y === 'earn' ? yEARN : null, from })); return BASE.get(k); }
 // Δ лог к основе по монетам (сдвиги — худший у каждой стороны отдельно, как в стенде)
 function delta(opt, parts = ['full', 'h1', 'h2'], y = 'tb') { const o = {}; for (const X of XS) { o[X.name] = {}; for (const pt of parts) o[X.name][pt] = worst(X, pt, opt) - base(X, pt, y, opt.from); } return o; }
 const W = (a, b) => [T(a), T(b)];

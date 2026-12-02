@@ -108,7 +108,7 @@ function edge(X, S, lag, part = 'full', pol = null, opt = null, rec = null) {
     // 2б) путы на панике: в день покупки из резерва (a > 1) — продать путы на долю ψ оставшегося свободного резерва (без долга отложенной паники при protect)
     const pp = o.pp;
     if (pp && on(i) && j >= 0 && a > 1 && (!pp.when || pp.when(X, j, i)) && !(pp.once && puts.some((x) => x.n > 0 && x.tag === 'pp'))) {
-      const base_ = Math.max(0, cash - (pp.protect ? st.owed : 0)), tgt = pp.psi * base_;
+      const base_ = Math.max(0, cash - (pp.protect ? Math.max(0, st.owed) : 0)), tgt = pp.psi * base_;
       if (tgt > 0) { const d = pp.d, K = p * (1 - pp.m), n = tgt / K, qt = quote(o, X, i, 'P', K, d);
         cash -= tgt; lock += tgt; cash += n * qt.bid; puts.push({ n, K, e: i + d, coll: tgt, tag: 'pp' }); if (D) { D.prem = (D.prem || 0) + n * qt.bid; D.nP = (D.nP || 0) + 1; } }
     }
@@ -122,7 +122,7 @@ function edge(X, S, lag, part = 'full', pol = null, opt = null, rec = null) {
     // 3) постоянная продажа путов на часть свободного резерва (не трогая долг отложенной паники)
     const id = o.idle;
     if (id && on(i) && j >= 0 && ((I.t[i] + (id.phase || 0)) % id.every === 0) && (!id.when || id.when(X, j, i))) {
-      const avail = Math.max(0, cash - (id.protect ? st.owed : 0)), full_ = id.rho * (avail + lock) - lock, tgt = id.ladder ? Math.min(full_, (id.rho * id.every * (avail + lock)) / id.d) : full_; // ladder: транш ρ·every/d раз в every дней (лесенка, без зависимости от фазы при every = 1) // доля ρ резерва (с уже заложенным) под путы
+      const avail = Math.max(0, cash - (id.protect ? Math.max(0, st.owed) : 0)), full_ = id.rho * (avail + lock) - lock, tgt = Math.min(avail, id.ladder ? Math.min(full_, (id.rho * id.every * (avail + lock)) / id.d) : full_); // ladder: транш ρ·every/d раз в every дней (лесенка, без зависимости от фазы при every = 1) // доля ρ резерва (с уже заложенным) под путы
       if (tgt > 0) { const d = id.d, K = p * (1 - id.m), n = tgt / K, qt = quote(o, X, i, 'P', K, d);
         if (n * qt.bid > (id.minPrem || 0) * tgt) { cash -= tgt; lock += tgt; cash += n * qt.bid; puts.push({ n, K, e: i + d, coll: tgt }); if (D) { D.prem = (D.prem || 0) + n * qt.bid; D.nP = (D.nP || 0) + 1; D.idleN = (D.idleN || 0) + 1; } } }
     }
