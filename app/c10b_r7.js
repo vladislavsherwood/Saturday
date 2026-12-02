@@ -12,6 +12,7 @@ const ST = {
   m78: { Ss: [V.c7, V.c8] }, m678: { Ss: [V.c6, V.c7, V.c8] }, med678: { Ss: [V.c6, V.c7, V.c8], mx: { mode: 'median' } }, vote678: { Ss: [V.c6, V.c7, V.c8], mx: { mode: 'vote', q: 0.5 } },
   h78: { Ss: [V.c7, V.c8], mx: { mode: 'hedge', eta: 1000, W: 730, src: 'btc' } }, acct678: { Ss: [V.c6, V.c7, V.c8], mx: { mode: 'acct' } },
 };
+if (process.env.STRAT) for (const k of Object.keys(ST)) if (!process.env.STRAT.split(',').includes(k)) delete ST[k]; // подмножество стратегий: STRAT=c6,c7,c8
 const OUT = B.LOG + `boot_${tag}_${shard}.jsonl`; fs.writeFileSync(OUT, '');
 for (let s = shard; s < NS; s += nsh) {
   const seed = 1000 + s, pl = BT.plan(seed, t0, t1, t1 - t0 + 1, lmin, lmax);
