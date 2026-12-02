@@ -26,7 +26,7 @@ function edge(X, S, lag, part = 'full', pol = null, opt = null, rec = null) {
   if (opt && opt.from != null) a0 = Math.max(a0, opt.from(X)); // старт с даты (период с настоящим DVOL)
   const c = X.c, R = compile(X, S.rules), I = X.ind, o = opt || {};
   let cash = 0, lock = 0, units = 0, du = 0, st = { owed: 0, spent: 0, r0: 0, ep: -1 };
-  const puts = [], calls = []; // проданные: { n — монет, K, e — день экспирации, kind }
+  const puts = [], calls = []; let lmS = null; // проданные: { n — монет, K, e — день экспирации, kind }
   const D = rec || null; // диагностика: { prem, pay, fee, nP, nC, asP, asC, ... }
   const on = (i) => !o.off || !o.off(X, i); // механизм выключен в окне (без эпизода) — новые опционы не продаются
   const covered = () => calls.reduce((s, x) => s + x.n, 0);
@@ -121,10 +121,17 @@ function edge(X, S, lag, part = 'full', pol = null, opt = null, rec = null) {
     }
     // 3) постоянная продажа путов на часть свободного резерва (не трогая долг отложенной паники)
     const id = o.idle;
-    if (id && on(i) && j >= 0 && (I.t[i] % id.every === 0) && (!id.when || id.when(X, j, i))) {
-      const avail = Math.max(0, cash - (id.protect ? st.owed : 0)), tgt = id.rho * (avail + lock) - lock; // доля ρ резерва (с уже заложенным) под путы
+    if (id && on(i) && j >= 0 && ((I.t[i] + (id.phase || 0)) % id.every === 0) && (!id.when || id.when(X, j, i))) {
+      const avail = Math.max(0, cash - (id.protect ? st.owed : 0)), full_ = id.rho * (avail + lock) - lock, tgt = id.ladder ? Math.min(full_, (id.rho * id.every * (avail + lock)) / id.d) : full_; // ladder: транш ρ·every/d раз в every дней (лесенка, без зависимости от фазы при every = 1) // доля ρ резерва (с уже заложенным) под путы
       if (tgt > 0) { const d = id.d, K = p * (1 - id.m), n = tgt / K, qt = quote(o, X, i, 'P', K, d);
         if (n * qt.bid > (id.minPrem || 0) * tgt) { cash -= tgt; lock += tgt; cash += n * qt.bid; puts.push({ n, K, e: i + d, coll: tgt }); if (D) { D.prem = (D.prem || 0) + n * qt.bid; D.nP = (D.nP || 0) + 1; D.idleN = (D.idleN || 0) + 1; } } }
+    }
+    // 3б) контроль «лимитная заявка вместо пута»: раз в every дней при условии — заявка на покупку по p·(1 − m) на ρ резерва, живёт d дней (исполнение по минимуму дня)
+    const lm = o.lim;
+    if (lm) {
+      if (lmS && lmS.e < i) lmS = null;
+      if (lmS && i > lmS.i0 && X.l[i] <= lmS.K && cash > 0) { const amt = Math.min(cash, lmS.amt); units += (amt * (1 - FEE)) / lmS.K; cash -= amt; if (D) D.limN = (D.limN || 0) + 1; lmS = null; }
+      if (!lmS && on(i) && j >= 0 && (I.t[i] % lm.every === 0) && (!lm.when || lm.when(X, j, i))) lmS = { K: p * (1 - lm.m), amt: lm.rho * Math.max(0, cash - st.owed), e: i + lm.d, i0: i };
     }
     // 4) колл поверх позиции (оверлей): доля θ свободных монет, раз в every дней, при условии
     const ov = o.ov;

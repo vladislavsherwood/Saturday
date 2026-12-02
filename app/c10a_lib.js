@@ -82,3 +82,15 @@ function line(nm, d) { const m = (pt) => COINS.reduce((s, c) => s + d[c][pt], 0)
 const mean = (d, pt = 'full') => COINS.reduce((s, c) => s + d[c][pt], 0) / COINS.length;
 setIV();
 module.exports = { proxyAt, getBeta: () => BETA, famOf, N, C, L, P, C8, T, S, LOG, tee, COINS, XS, day, year, TB, EARN, yTB, yEARN, OPT, IVP, setIV, ATM: () => ATM, ivFn, sprFn, basis, mkOpt, PRICE, run1, worst, base, delta, EPS, offWin, fromDate, dd, f3, line, mean, pol, setSPR: (s) => (SPR = s), getSPR: () => SPR, smileAt, ZK };
+
+// ---------- круг 8: любая монета (опционов нет — IV = регрессионное прокси без якоря, улыбка BTC; помечено как модель) ----------
+function prep(X) {
+  if (ATM.has(X.name) && X.ind.c10_ivp) return X;
+  X.ind.c10_rv30 = rv30(X); X.ind.c10_rv7 = rvW(X, 7); X.ind.c10_rv90 = rvW(X, 90); X.ind.c10_rv365 = rvW(X, 365);
+  const o = new Float64Array(X.n); for (let i = 0; i < X.n; i++) o[i] = BETA ? proxyAt(X, i) : 1.1 * X.ind.c10_rv30[i]; ATM.set(X.name, o);
+  if (IVP.smile && !IVP.smile[X.name]) IVP.smile[X.name] = IVP.smile.BTC;
+  const p = new Float64Array(X.n).fill(NaN); for (let i = 120; i < X.n; i++) { let b = 0, m = 0; for (let k = Math.max(0, i - 364); k <= i; k++) { m++; if (o[k] <= o[i]) b++; } p[i] = b / m; } X.ind.c10_ivp = p;
+  return X;
+}
+function deltaX(opt, Xs, parts = ['full', 'h1', 'h2']) { const o = {}; for (const X of Xs) { prep(X); o[X.name] = {}; for (const pt of parts) o[X.name][pt] = worst(X, pt, opt) - base(X, pt, 'tb', opt.from); } return o; }
+module.exports.prep = prep; module.exports.deltaX = deltaX;
