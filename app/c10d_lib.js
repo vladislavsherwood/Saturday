@@ -74,6 +74,7 @@ function build(id, rows, seg) { // rows: [[t, c, h, l, vol, mcap]] по возр
   { const rb = Float64Array.from(c, (x, i) => (b[i] > 0 ? x / b[i] : NaN)); I.lowb = new Float64Array(n); let last = -1; // дней с последнего 365-дн. минимума цены к BTC
     for (let i = 0; i < n; i++) { let isMin = i >= 180; for (let k = Math.max(0, i - 364); k < i && isMin; k++) if (rb[k] < rb[i]) isMin = false; if (isMin) last = i; I.lowb[i] = last < 0 ? 9999 : i - last; }
     { let m = 0; I.rbdd = Float64Array.from(rb, (x) => { if (x > m) m = x; return m > 0 ? (1 - x / m) * 100 : NaN; }); } } // просадка к BTC от максимума за всю историю, %
+  if (process.env.LOWRK) { const R_ = +process.env.LOWRK; for (let i = 0; i < n; i++) if (I.rank[i] > R_) { h[i] = c[i]; l[i] = c[i]; } } // круг 9: внутридневные минимумы/максимумы только пока монета в первых R мест (на дату)
   PX.episodes(X); I.c8_nbuy = nbuyOf(X);
   return X;
 }

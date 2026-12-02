@@ -19,3 +19,9 @@ for (const nm in mechs) { const R = st.map((t) => one(t, Infinity, mechs[nm])), 
 const I = (X, k) => X.ind[k][X.n - 1];
 console.log('\nсегодня (' + D(Z.TEND) + '): монета | место CMC | лучшее место за 13 нед | место год назад | объём 90 дн к макс. за год | объём/капитализация | к BTC за 365 дн | к BTC от максимума | дней с 365-дн. минимума к BTC');
 for (const { X } of USER) { const i = X.n - 1; console.log(`${X.name.padEnd(9)} ${String(I(X, 'rank')).padStart(4)} ${String(PF.rkBest(X, i, 13)).padStart(4)} ${String(PF.rkAgo(X, i, 52)).padStart(4)} ${(I(X, 'liq90') || NaN).toFixed(2)} ${(I(X, 'vmc90') || NaN).toFixed(3)} ${Math.round(I(X, 'rel365'))}% ${Math.round(I(X, 'rbdd'))}% ${I(X, 'lowb')}`); }
+// круг 10: насколько монеты пользователя близки к порогам правил выхода (по последнему недельному снимку CMC)
+{ const SDn = Z.SD.length - 1; console.log('\nпороги на последний снимок ' + Z.SD[SDn] + ': монета | место | места за 13 нед (мин…макс) | недель подряд вне 200 / вне 300 | лучшее место за 104 нед | место 52 нед назад | «вне 300» (13 нед > 300 и было ≤ 100 за 2 г.) | «вне 200» | «падение 200»');
+  for (const { X } of USER) { if (X.name === 'BTC') continue; const rk = Z.RK[X.id]; const last = Array.from(rk.slice(SDn - 12, SDn + 1)); const run = (r) => { let k = 0; for (let s = SDn; s >= 0 && rk[s] > r; s--) k++; return k; };
+    let b104 = 999; for (let s = Math.max(0, SDn - 103); s <= SDn; s++) b104 = Math.min(b104, rk[s]); const ago = SDn >= 52 ? rk[SDn - 52] : 999;
+    const f = (r) => (run(r) >= 13 && b104 <= 100 ? 'СРАБОТАЛО' : b104 > 100 ? 'не применимо (не было в 100)' : run(r) ? `${run(r)}/13 нед` : `нужно упасть с ${rk[SDn]} за ${r}`);
+    console.log(`${X.name.padEnd(9)} ${String(rk[SDn]).padStart(4)} ${Math.min(...last)}…${Math.max(...last)} ${run(200)} / ${run(300)} ${b104} ${ago} | ${f(300)} | ${f(200)} | ${run(200) >= 13 && ago <= 100 ? 'СРАБОТАЛО' : ago > 100 ? 'не применимо' : run(200) + '/13 нед'}`); } }

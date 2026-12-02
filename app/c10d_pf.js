@@ -73,7 +73,7 @@ function exitM(rule, o = {}) { const act = o.act || 'sell', dest = o.dest || 'bt
       day(ctx) {
         for (const k of ctx.act) { const s = ctx.st[k], X = ctx.coins[k].X, i = s.i - 1;
           if (pend.has(k) && i >= pend.get(k)) { pend.delete(k); dead.set(k, ctx.t); ex.push({ name: X.name, t: ctx.t, i });
-            if (act === 'sell' || act === 'freeze') { const c0 = s.cash; s.cash = 0; let m = c0; if (act === 'sell') { m += s.units * X.c[i] * (1 - FEE); s.units = 0; } toDest(ctx, m, k, false); } continue; }
+            if (act === 'sell' || act === 'freeze') { const c0 = s.cash; s.cash = 0; let m = c0; if (act === 'sell') { m += s.units * X.c[i] * (1 - FEE); s.units = 0; } let pv = m; for (const z of ctx.st) if (z && z.inv > 0) pv += z.val; ex[ex.length - 1].sh = m / pv; toDest(ctx, m, k, false); } continue; }
           if (dead.has(k)) { if (o.back && o.back(X, i)) { dead.delete(k); } else if (act === 'sell' && (s.units > 0 || s.cash > 0)) { const m = s.cash + s.units * X.c[i] * (1 - FEE); s.cash = 0; s.units = 0; toDest(ctx, m, k, false); } continue; }
           if (!pend.has(k) && (!o.from || ctx.t >= o.from) && (!o.off || ctx.t < o.off[0] || ctx.t > o.off[1]) && rule(X, i)) pend.set(k, i + 1 + ctx.lag); }
         ctx.mem.ex = ex; } }; }; }
