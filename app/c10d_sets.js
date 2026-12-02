@@ -13,6 +13,16 @@ const R = (PF) => { const { rkBest, rkAgo } = PF, I = (X, k, i) => X.ind[k][i];
 module.exports = {
   base: () => ({}),
   r4x: (PF) => { const r = R(PF), E = PF.exitM; return { 'падение 200 → BTC': E(r.drop(200)), 'вне 300 13 нед → BTC': E(r.deep(300)), 'падение 200: только взнос → BTC': E(r.drop(200), { act: 'stop' }) }; },
+  r7: (PF) => { const r = R(PF), E = PF.exitM, S = { act: 'stop', dest: 'others' }; return {
+    'взнос → остальным: падение 150': E(r.drop(150), S),
+    'взнос → остальным: падение 200': E(r.drop(200), S),
+    'взнос → остальным: падение 300': E(r.drop(300), S),
+    'взнос → остальным: вне 200': E(r.deep(200), S),
+    'взнос → остальным: вне 300': E(r.deep(300), S),
+    'взнос → остальным: вне 500': E(r.deep(500), S),
+    'взнос → остальным: вне 300 26 нед': E(r.deep(300, 26), S),
+    'взнос → остальным: rel365 < −50 и объём < 25%': E(r.lagliq(50), S),
+  }; },
   r5: (PF) => { const r = R(PF), E = PF.exitM; return {
     'падение 200 → резерв (кэш)': E(r.drop(200), { dest: 'cash' }),
     'падение 200 → резервы остальных': E(r.drop(200), { dest: 'others' }),
