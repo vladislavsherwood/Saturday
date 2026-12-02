@@ -1,28 +1,34 @@
-/* c10b круг 10: монеты пользователя (реальная история, чистые данные не трогают их — все 14 чистые) — combo8 против смесей; решения версий «сегодня» (последний день стенда). Лог scratchpad/c10b/r10.txt */
-const B = require('./c10b_lib.js'), { L, P, MX, V, pol, BY, C } = B;
-const K = require('./c8_lib.js');
-B.tee('r10');
+/* c10b круг 10: итог. (1) «пила» сбойных принтов (c10d круг 6: закрытие отклоняется от медианы 5 дней больше чем в 1,5 раза) — есть ли она у монет чистой выборки c10b
+   и меняет ли вывод по W15; (2) монеты пользователя сегодня: решение combo8 на завтра по последнему дню стенда и заявки ловушки combo8 / W15. Лог scratchpad/c10b/r10.txt */
+const fs = require('fs');
+const N = require('./c9n_lib.js'), { L, C, P, K } = N;
+const CL = require('./c10b_clean.js'), MX = require('./c10b_mix.js');
+const LOG = '/tmp/claude-0/-home-user-Saturday/15711ac5-c34f-5060-9e22-6f2cb5b0f75f/scratchpad/c10b/';
+const OUT = LOG + 'r10.txt'; fs.writeFileSync(OUT, ''); const log = (...a) => { const s = a.join(' '); console.log(s); fs.appendFileSync(OUT, s + '\n'); };
+const C8 = N.C8, polW = C.polW, W = polW.wick;
+const W15 = { ...polW, wick: { ...W, lv: W.lv.map(([k, f]) => [k, f * 1.5]) } };
+CL.apply(L.G, { mode: 'drop' }); P.setBaseline(C8, polW);
+// (1) пила: дни, где закрытие отклонилось от медианы закрытий i−2…i+2 больше чем в 1,5 раза
+const saw = (X) => { let n = 0; for (let i = 2; i < X.n - 2; i++) { const m = [X.c[i - 2], X.c[i - 1], X.c[i], X.c[i + 1], X.c[i + 2]].sort((a, b) => a - b)[2]; const r = X.c[i] / m; if (r > 1.5 || r < 1 / 1.5) n++; } return n; };
+const all = []; for (const g of ['sel', 'ex', 'rnd', 'n100', 'mine']) for (const X of L.G[g]) all.push({ X, g, n: saw(X) });
+const hit = all.filter((o) => o.n > 3).sort((a, b) => b.n - a.n);
+log(`пила (> 3 дней с закрытием вне ×1,5 от медианы 5 дн) у монет чистой выборки: ${hit.length} из ${all.length}: ` + hit.map((o) => `${o.X.name}/${o.g} ${o.n}`).join(', '));
+if (hit.length) {
+  const bad = new Set(hit.map((o) => o.X.name)); const keep = {};
+  for (const g of ['sel', 'ex', 'rnd', 'n100']) { keep[g] = L.G[g]; L.G[g] = L.G[g].filter((X) => !bad.has(X.name)); }
+  P.setBaseline(C8, polW);
+  const x = C.run('W15 без монет с пилой', C8, W15, { w: 30 }); log(`${['sel', 'ex', 'rnd'].map((g) => L.G[g].length).join('/')} / n100 ${L.G.n100.length}: ` + x.s + (x.w ? ' || ' + x.w : ''));
+  for (const g in keep) L.G[g] = keep[g]; P.setBaseline(C8, polW);
+}
+// (2) сегодня: решение combo8 на завтра (act первого сработавшего правила; 1 — только взнос) и заявки ловушки от последнего закрытия
+const BY = {}; for (const g of ['sel', 'ex', 'rnd', 'n100', 'mine']) for (const X of L.G[g]) BY[X.name] = BY[X.name] || X;
 const LIT = K.makeCoin('LIT', 'ohlcv_LIT39125_USD.json', 'alt');
 const coins = [...C.MINE.map((nm) => BY[nm]).filter(Boolean), LIT];
-console.log('сбойные среди монет пользователя: ' + (coins.filter((X) => B.CL.isBad(X)).map((X) => X.name).join(', ') || 'нет'));
-const SP = { combo8: [[V.c8], { mode: 'mean' }], c9o: [[V.c9o], { mode: 'mean' }], combo7: [[V.c7], { mode: 'mean' }], 'ср 7+8': [[V.c7, V.c8], { mode: 'mean' }], 'ср 6+7+8': [[V.c6, V.c7, V.c8], { mode: 'mean' }], 'точн 7+8': [[V.c7, V.c8], { mode: 'hedge', eta: 1000, W: 730, src: 'btc', btc: BY.BTC }] };
-const E = (X, Ss, mx, from) => { const Y = from ? C.A.cut(X, from) : X; return Math.min(MX.edgeMix(Y, Ss, 0, 'full', pol, mx).e, MX.edgeMix(Y, Ss, 1, 'full', pol, mx).e); };
-console.log('\n=== монеты пользователя, % к DCA (худший сдвиг 0/1): вся история | с 2025-01-01 с нуля === ' + Object.keys(SP).join(' / '));
+log('\n=== монеты пользователя: последний день стенда, рост за 30 дн, решение combo8 на завтра, заявки ловушки (−25/−40/−60% от закрытия): combo8 → W15 ===');
 for (const X of coins) {
-  const full = Object.values(SP).map(([Ss, mx]) => Math.round(E(X, Ss, mx)));
-  const rec = X.t[0] < B.N.T('2025-01-01') ? Object.values(SP).map(([Ss, mx]) => Math.round(E(X, Ss, { ...mx, btc: mx.btc ? C.A.cut(BY.BTC, '2025-01-01') : undefined }, '2025-01-01'))) : null;
-  console.log(`${X.name}: ${full.join(' / ')} | ${rec ? rec.join(' / ') : '—'}`);
+  const j = X.n - 1, R = MX.compile(X, C8.rules), q = MX.decide(R, j), a = q >= 0 ? R[q].act : 1;
+  const what = a < 0 ? `продать ${Math.round(-a * 1000) / 10}% позиции` : a > 1 ? `взнос + ${Math.round((a - 1) * 1000) / 10}% резерва` : a === 1 ? 'только взнос' : `взнос × ${a}`;
+  const r30 = (X.c[j] / X.c[j - 30] - 1) * 100, age = X.ind.age[j];
+  const lim = W.lv.map(([k]) => (X.c[j] * (1 - k)).toPrecision(3)).join(' / ');
+  log(`${X.name.padEnd(9)} ${L.day(X.t[j])} ${r30 >= 0 ? '+' : ''}${r30.toFixed(0)}% за 30 дн | ${what} (правило ${q}) | лимиты ${lim}${age > (W.age || 60) ? '' : ' (монете < 60 дн — заявок нет)'}; доли резерва 15/25/35% → 22,5/37,5/52,5%`);
 }
-// решение «сегодня» по версиям: правило, сработавшее по последнему дню
-console.log('\n=== решение на завтра по последнему дню стенда (act первого сработавшего правила; 1 — только взнос) ===');
-for (const X of coins) {
-  const j = X.n - 1, row = [];
-  for (const nm of ['c5', 'c6', 'c7', 'c8', 'c9o']) { const R = MX.compile(X, V[nm].rules), q = MX.decide(R, j); row.push(`${nm} ${q >= 0 ? R[q].act : 1}`); }
-  console.log(`${X.name} (${L.day(X.t[j])}): ${row.join(' | ')}`);
-}
-// как часто версии 6/7/8 в один день расходятся: одна продаёт, другая покупает из резерва (тогда «среднее act» в приложении нельзя записать одной долей)
-{ let days = 0, conf = 0, sellMix = 0, diff = 0;
-  for (const g of [...B.G3, 'n100']) for (const X of L.G[g]) { const Rs = [V.c6, V.c7, V.c8].map((S) => MX.compile(X, S.rules));
-    for (let j = 0; j < X.n; j++) { const a = Rs.map((R) => { const q = MX.decide(R, j); return q >= 0 ? R[q].act : 1; }); days++;
-      if (a.some((x) => x < 0) && a.some((x) => x > 1)) conf++; if (a.some((x) => x < 0) && a.some((x) => x >= 0)) sellMix++; if (Math.max(...a) !== Math.min(...a)) diff++; } }
-  console.log(`\nдней монет ${days}: версии 6/7/8 расходятся ${(100 * diff / days).toFixed(1)}%; продажа у одной и не-продажа у другой ${(100 * sellMix / days).toFixed(2)}%; продажа и покупка из резерва в один день ${(100 * conf / days).toFixed(3)}%`); }
