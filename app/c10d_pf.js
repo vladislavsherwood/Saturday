@@ -62,7 +62,10 @@ function exitM(rule, o = {}) { const act = o.act || 'sell', dest = o.dest || 'bt
         ks.forEach((kk, nn) => { const x = (amt * w[nn]) / sw, s = ctx.st[kk], X = ctx.coins[kk].X; if (dest === 'othersU') s.units += (x * (1 - FEE)) / X.c[s.i - 1]; else s.cash += x; }); } };
     return {
       unit(ctx, k) { const w = ctx.coins[k].w * ctx.UNIT; if (!dead.size) return w;
-        if (dead.has(k)) { if (dest === 'others' || dest === 'othersU') return 0; toDest(ctx, w, k, true); return 0; }
+        if (dead.has(k)) { if (dest === 'others' || dest === 'othersU') { // круг 7: если сегодня нет ни одной живой торгуемой монеты — взнос в BTC (вложено то же, что у основы)
+            let sl = 0; for (let kk = 0; kk < ctx.coins.length; kk++) { const s = ctx.st[kk], X = ctx.coins[kk].X; if (s && s.i < X.n && X.t[s.i] === ctx.t && !dead.has(kk)) sl++; }
+            if (!sl) { ctx.sink.inv += w; ctx.sink.btc += (w * (1 - FEE)) / btcAt(ctx.t); } return 0; }
+          toDest(ctx, w, k, true); return 0; }
         if (dest === 'others' || dest === 'othersU') { // взнос мёртвых монет — живым (сумма взносов дня та же)
           let sd = 0, sl = 0; for (let kk = 0; kk < ctx.coins.length; kk++) { const s = ctx.st[kk], X = ctx.coins[kk].X; if (!s || s.i >= X.n || X.t[s.i] !== ctx.t) continue; if (dead.has(kk)) sd += ctx.coins[kk].w; else sl += ctx.coins[kk].w; }
           return sl > 0 ? w * (1 + sd / sl) : w; }

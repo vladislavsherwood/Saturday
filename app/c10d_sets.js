@@ -32,6 +32,12 @@ module.exports = {
     'вне 500 → монеты остальных': E(r.deep(500), { dest: 'othersU' }),
     'rel365 < −50 и объём < 25% → BTC': E(r.lagliq(50)),
   }; },
+  r9: (PF) => { const r = R(PF), E = PF.exitM, S = { act: 'stop', dest: 'others' }; return { // круг 9: устойчивость выводов (с минимумами, N = 50/200, только выжившие)
+    'взнос → остальным: вне 200': E(r.deep(200), S),
+    'взнос → остальным: падение 150': E(r.drop(150), S),
+    'падение 200 → BTC': E(r.drop(200)),
+    'вне 300 → монеты остальных': E(r.deep(300), { dest: 'othersU' }),
+  }; },
   r5: (PF) => { const r = R(PF), E = PF.exitM; return {
     'падение 200 → резерв (кэш)': E(r.drop(200), { dest: 'cash' }),
     'падение 200 → резервы остальных': E(r.drop(200), { dest: 'others' }),
