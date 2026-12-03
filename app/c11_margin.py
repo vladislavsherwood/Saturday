@@ -41,6 +41,8 @@ for s in (0.25, 0.5, 0.75, 1.0, 1.5):
     VARS[f"F s{s}"] = multi([(0, 1.0), (1, s), (2, s)])
 for m in (1.5, 2.0, 2.5, 3.0):
     VARS[f"D3 x{m}"] = multi([(0, m / 3), (1, m / 3), (2, m / 3)])
+_w = multi([(0, 1.0), (1, 0.75), (2, 0.75)]); _w["WFM"][0, 2] *= 1.5
+VARS["F s0.75 + основная −60% ×1,5"] = _w
 if __name__ == "__main__":
     want = sys.argv[1].split(";") if len(sys.argv) > 1 else list(VARS)
     S, L = C3M.scheme6({"base": 1, "rules": RULES}, sr=1.0, t1grp="off", lp=1.45, lr=1.45)
