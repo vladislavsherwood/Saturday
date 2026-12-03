@@ -5,6 +5,8 @@
    pf(pol) — портфель пользователя (c9n_pf, старты раз в 30 дн, худший сдвиг 0/1) к combo8: Δ медианы, p10, доля стартов лучше.
    Логи — scratchpad/c11/. */
 const fs = require('fs');
+// подмена panicx_sim.js своей копией c11_px.js (без новых полей политики — то же самое) для всей цепочки стенда
+{ const Mod = require('module'), pth = require.resolve('./panicx_sim.js'); const m = new Mod(pth, module); m.filename = pth; m.loaded = true; m.exports = require('./c11_px.js'); require.cache[pth] = m; }
 const N = require('./c9n_lib.js'), { L, C, P, K, T } = N;
 const CL = require('./c10b_clean.js');
 const CLEAN = CL.apply(L.G, { mode: 'drop' });
@@ -40,10 +42,20 @@ function stand(nm, pol, o = {}) {
   return r;
 }
 // портфель пользователя
-let PB = null;
-const pfBase = () => (PB || (PB = PF.evalPort(PF.USER, null, { pol: POLU })));
+// evalPort — копия c9n_pf.evalPort на c11_port (доход на резерв pol.h1.grow); без него равен c9n
+const PT = require('./c11_port.js');
+function evalPort(coins, mechF, { pol = POLU, S = C.mini, lags = [0, 1], h1 = true } = {}) {
+  const one = (t0, t1) => { let w = Infinity; for (const lag of lags) { const r = PT.port(coins, S, pol, { t0, t1, lag, mech: mechF ? mechF() : null }); if (r.inv > 0) w = Math.min(w, Math.log(r.val / r.inv)); } return w; };
+  const full = PF.SF.map((t) => [t, one(t, Infinity)]).filter(([, x]) => isFinite(x));
+  const hh1 = h1 ? PF.SH1.map((t) => [t, one(t, PF.H1END)]).filter(([, x]) => isFinite(x)) : [];
+  return { full, h1: hh1 };
+}
+// доход на резерв r годовых (постоянный)
+const yieldPol = (pol, r = 0.07) => { const g = Math.pow(1 + r, 1 / 365); return { ...pol, h1: { grow: () => g } }; };
+const PBM = new Map();
+const pfBase = (base = POLU) => { if (!PBM.has(base)) PBM.set(base, evalPort(PF.USER, null, { pol: base })); return PBM.get(base); };
 function pf(pol, o = {}) {
-  const b = pfBase(), sb = PF.summ(b), x = PF.evalPort(o.coins || PF.USER, null, { pol, S: o.S || C.mini }), s = PF.summ(x);
+  const b = pfBase(o.base || POLU), sb = PF.summ(b), x = evalPort(o.coins || PF.USER, null, { pol, S: o.S || C.mini }), s = PF.summ(x);
   const d = x.full.map(([, v], k) => v - b.full[k][1]);
   const up = d.filter((v) => v > 1e-9).length, dn = d.filter((v) => v < -1e-9).length;
   const h1d = x.h1.map(([, v], k) => v - b.h1[k][1]);
@@ -59,7 +71,7 @@ const mineTxt = (m) => m.map((r) => `${r.nm} ${sg(r.d)}`).join(', ') + ` | Σ ${
 // эпизоды
 const EPS = N.EPS;
 const inWin = (t, a, b) => t >= T(a) && t <= T(b);
-module.exports = { N, L, C, P, K, T, Z, CL, CLEAN, PF, LOG, tee, POLU, W0, sg, L1, pv, scl, strictG, stand, pf, pfBase, mine, mineTxt, MINEX, EW, EPS, inWin, LIT };
+module.exports = { evalPort, yieldPol, PT, N, L, C, P, K, T, Z, CL, CLEAN, PF, LOG, tee, POLU, W0, sg, L1, pv, scl, strictG, stand, pf, pfBase, mine, mineTxt, MINEX, EW, EPS, inWin, LIT };
 // компактная строка: подбор (Δ отбора, h1 стенда, h1 портфеля) | проверка (доход, строгая экз+50, 100н, h2) | портфель (Δмед, p10, лучше)
 function scr(nm, pol, o = {}) {
   const r = stand(nm, pol, { quiet: true }), { BS } = P.baseline();
