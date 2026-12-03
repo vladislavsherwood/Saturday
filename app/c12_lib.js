@@ -3,6 +3,8 @@
    стенд — P.setBaseline(C.mini, F75p); портфель — pf(pol) к F75p; монеты — mine(pol) к F75p.
    Логи — scratchpad/c12/. */
 const fs = require('fs');
+// c12_px (= c11_px + pol.sc) подменяет c11_px (а через него panicx_sim) во всей цепочке стенда; без pol.sc считает ровно как c11_px
+{ const Mod = require('module'), pth = require.resolve('./c11_px.js'); const m = new Mod(pth, module); m.filename = pth; m.loaded = true; m.exports = require('./c12_px.js'); require.cache[pth] = m; }
 const B = require('./c11_lib.js');
 const CA = require('./c11_cands.js');
 const { C, P, N, PF, sg, L1 } = B;
