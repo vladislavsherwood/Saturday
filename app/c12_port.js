@@ -55,7 +55,7 @@ function mk(X, S, lag, i0, pol, b = X.n) {
   /* c11: дополнительные ловушки pol.wickX = [w, …] (каждая со своим окном/фазой/опорной ценой; только size 'place', once, без exit/first; исполняются после основной) */
   const WX = pol && pol.wickX ? pol.wickX.map((w2) => ({ w: w2, s: { jj: NaN, done: null, ref: 0, lv: null, amt: null, mu: 1 } })) : null;
   // c12: резерв под непрошедшие более глубокие уровни основной лесенки окна (pol.ear — доля резерва; при исполнении по убыванию лимита доп. лесенки не съедают глубокие уровни основной)
-  const earM = (L) => { if (!wk || !wk.lv || !wk.amt) return 0; let e = 0; for (let q = 0; q < wk.lv.length; q++) if (!wk.done[q] && wk.ref * (1 - wk.lv[q][0]) < L) e += wk.amt[q]; return e; };
+  const earM = (L) => { if (!wk || !wk.lv || !wk.amt) return 0; let e = 0; for (let q = 0; q < wk.lv.length; q++) if (!wk.done[q] && wk.lv[q][0] >= (pol.earK || 0) && wk.ref * (1 - wk.lv[q][0]) < L) e += wk.amt[q]; return e; };
   const wickX = (i, j, before, Q) => { for (const { w: w2, s } of WX) {
     if (!(j >= 0 && I.age[j] > (w2.age || 60) && (!w2.day || w2.day(X, i)))) continue;
     const ev = w2.every || 1, jj = ev > 1 ? j - ((I.t[j] + (w2.phase || 0)) % ev) : j, j0 = Math.max(0, jj);
