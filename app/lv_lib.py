@@ -183,7 +183,7 @@ def _port(g0, g1, side, r, fund, off, ln, cid, mm, lmax, w, O, H, Lo, C, G,
             adv -= wick
             opn = (O[a] - 1.0) * s
             closed = False; res = 0.0
-            if stop > 0 and stop < po_liq[p] and adv <= -stop:
+            if stop > 0 and (cross == 1 or stop < po_liq[p]) and adv <= -stop:
                 ex = -stop if (q == 0 or opn > -stop) else opn
                 if ex <= -po_liq[p] and cross == 0:
                     res = -po_M[p]; nliq += 1
@@ -218,7 +218,7 @@ def _port(g0, g1, side, r, fund, off, ln, cid, mm, lmax, w, O, H, Lo, C, G,
     return E if not ruined else min(E, lastAV), mdd, ruined, nliq, nstop, taken, maxexp, dclose, dlow, pnl_w, pnl_l, ruin_bar
 
 
-def port(R, period, m=0.1, L=1.0, cap=1.0, K=64, cross=False, stop=0.0, w=None, xslip=0.0, wick=0.0, ruin_lvl=0.1, lev_by_coin=None):
+def port(R, period, m=0.1, L=1.0, cap=1.0, K=64, cross=False, stop=0.0, w=None, xslip=0.0, wick=0.0, ruin_lvl=0.1, lev_by_coin=None, nf=None, stop_slip=0.0):
     """портфель по сделкам R в периоде. L — плечо (число или None = максимальное плечо монеты); lev_by_coin — словарь потолков плеча.
     Возвращает dict: eq, cagr, mdd, ruined, nliq, nstop, taken, n, maxexp, daily (закрытие), dlow."""
     if R is None or not len(R["r"]):
@@ -231,10 +231,12 @@ def port(R, period, m=0.1, L=1.0, cap=1.0, K=64, cross=False, stop=0.0, w=None, 
     lm = np.array([float(lev_by_coin.get(s, maxlev(s)) if lev_by_coin else maxlev(s)) for s in R["sym"]])
     Lx = 1e9 if L is None else float(L)
     ww = np.ones(len(R["r"])) if w is None else np.asarray(w, float)
+    if nf is not None:   # задан номинал сделки nf × счёт; маржа = номинал / плечо монеты
+        ww = ww * nf / np.minimum(Lx, lm); m = 1.0
     rr = R["r"] - 2 * xslip if xslip else R["r"]
     day_bars = 86400000 // tfm
     eq, mdd, ru, nl, ns, tk, mx, dc, dlw, pw, pl, rb = _port(g0, g1, R["side"], rr, R["fund"], R["off"], R["ln"], cid, mm, lm, ww, R["O"], R["H"], R["Lo"], R["C"], G,
-                                                     float(m), Lx, float(cap), int(K), int(cross), float(stop), 0.0003 + xslip, S.TAKER, S.TAKER,
+                                                     float(m), Lx, float(cap), int(K), int(cross), float(stop), 0.0003 + xslip + stop_slip, S.TAKER, S.TAKER,
                                                      float(wick), float(ruin_lvl), int(day_bars))
     dc = dc[np.isfinite(dc)]; dlw = dlw[np.isfinite(dlw)]
     yrs = (period[1] - period[0]) / 86400000 / 365.25
