@@ -14,13 +14,36 @@ let BASE = F75p;
 // основа стенда: C.mini + pol (по умолчанию F75p)
 function setBase(pol = F75p) { BASE = pol; P.setBaseline(C.mini, pol); }
 setBase(F75p);
-const pf = (pol, o = {}) => B.pf(pol, { base: BASE, ...o });
+// портфель пользователя на c12_port (= c11_port + pol.h1.trade/end); без них равен c11
+const PT = require('./c12_port.js');
+function evalPort(coins, mechF, { pol = BASE, S = C.mini, lags = [0, 1], h1 = true } = {}) {
+  const one = (t0, t1) => { let w = Infinity; for (const lag of lags) { const r = PT.port(coins, S, pol, { t0, t1, lag, mech: mechF ? mechF() : null }); if (r.inv > 0) w = Math.min(w, Math.log(r.val / r.inv)); } return w; };
+  const full = PF.SF.map((t) => [t, one(t, Infinity)]).filter(([, x]) => isFinite(x));
+  const hh1 = h1 ? PF.SH1.map((t) => [t, one(t, PF.H1END)]).filter(([, x]) => isFinite(x)) : [];
+  return { full, h1: hh1 };
+}
+const PBM = new Map();
+const pfBase = (base = BASE) => { if (!PBM.has(base)) PBM.set(base, evalPort(PF.USER, null, { pol: base })); return PBM.get(base); };
+function pf(pol, o = {}) {
+  const b = pfBase(o.base || BASE), sb = PF.summ(b), x = evalPort(o.coins || PF.USER, null, { pol, S: o.S || C.mini, h1: o.h1 !== false }), s = PF.summ(x);
+  const d = x.full.map(([, v], k) => v - b.full[k][1]);
+  const up = d.filter((v) => v > 1e-9).length, dn = d.filter((v) => v < -1e-9).length;
+  return { med: s.med - sb.med, p10: s.p10 - sb.p10, h1: s.h1 - sb.h1, h2: s.h2 - sb.h2, up, dn, n: d.length, fr: up / d.length, d, abs: s,
+    txt: `портфель Δмед ${sg(s.med - sb.med)} (${sb.med.toFixed(3)}→${s.med.toFixed(3)}) Δp10 ${sg(s.p10 - sb.p10)} h1 ${sg(s.h1 - sb.h1)} h2 ${sg(s.h2 - sb.h2)} лучше/хуже ${up}/${dn} из ${d.length}` };
+}
 // монеты пользователя к основе (лог к DCA, худший сдвиг 0/1)
 function mine(pol) { return B.MINEX().map((X) => { const a = B.EW(X, BASE), b = B.EW(X, pol); return { nm: X.name, a, b, d: L1(b) - L1(a) }; }); }
 const mineTxt = B.mineTxt;
 // компактная строка: подбор (Δ отбора, h1 стенда, h1 портфеля) | проверка | портфель (к основе)
+// стенд с произвольным набором правил S (по умолчанию C.mini), строгая по экзамену и 50 сл.
+function stand(nm, pol, o = {}) {
+  const r = C.run(nm, o.S || C.mini, pol, { w: 40, quiet: true });
+  const sx = B.strictG(r.RS); r.sx = sx; r.okx = !sx.length && r.dseg.all > 0 && r.n100 && r.n100.m > 0 && r.hv.h2 >= 0;
+  r.line = r.s + ` || строгая экз+50: ${sx.length ? '✗ ' + sx.slice(0, 4).join(',') : '✔'}`;
+  return r;
+}
 function scr(nm, pol, o = {}) {
-  const r = B.stand(nm, pol, { quiet: true }), { BS } = P.baseline();
+  const r = stand(nm, pol, o), { BS } = P.baseline();
   const dsel = L1(r.RS.sel.all.med) - L1(BS.sel.all.med);
   const p = o.nopf ? null : pf(pol, o);
   const tune = dsel + r.hv.h1;
@@ -31,11 +54,11 @@ function scr(nm, pol, o = {}) {
 }
 // только подбор: отбор + h1 стенда (без проверочных групп в строке) и h1 портфеля
 function tuneOnly(nm, pol, o = {}) {
-  const r = B.stand(nm, pol, { quiet: true }), { BS } = P.baseline();
+  const r = stand(nm, pol, o), { BS } = P.baseline();
   const dsel = L1(r.RS.sel.all.med) - L1(BS.sel.all.med);
-  let ph1 = null; if (o.pfh1) { const x = B.evalPort(PF.USER, null, { pol }), b = B.pfBase(BASE); ph1 = PF.summ(x).h1 - PF.summ(b).h1; }
+  let ph1 = null; if (o.pfh1) { const x = evalPort(PF.USER, null, { pol, S: o.S || C.mini }), b = pfBase(BASE); ph1 = PF.summ(x).h1 - PF.summ(b).h1; }
   const line = `${nm.padEnd(o.w || 34)} подбор: отб ${sg(dsel)} h1 ${sg(r.hv.h1)}` + (ph1 != null ? ` пф-h1 ${sg(ph1)}` : '') + ` Σ ${sg(dsel + r.hv.h1)}`;
   if (!o.quiet) console.log(line);
   return { r, dsel, h1: r.hv.h1, ph1, tune: dsel + r.hv.h1, line };
 }
-module.exports = { ...B, B, CA, F75p, LOG, tee, setBase, pf, mine, mineTxt, scr, tuneOnly, base: () => BASE };
+module.exports = { ...B, B, CA, F75p, LOG, tee, setBase, stand, pf, pfBase, evalPort, PT, mine, mineTxt, scr, tuneOnly, base: () => BASE };
