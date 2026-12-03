@@ -100,9 +100,9 @@ function edge(X, S, lag, part = 'full', rec = false, pol = null) {
   const wickX = (i, j, before) => { for (const { w: w2, s } of WX) {
     if (!(j >= 0 && I.age[j] > (w2.age || 60) && (!w2.day || w2.day(X, i)))) continue;
     const ev = w2.every || 1, jj = ev > 1 ? j - ((I.t[j] + (w2.phase || 0)) % ev) : j, j0 = Math.max(0, jj);
-    if (jj !== s.jj) { s.jj = jj; s.ref = w2.ref ? w2.ref(X, j0) : c[j0]; s.lv = typeof w2.lv === 'function' ? w2.lv(X, j0) : w2.lv; s.done = new Uint8Array(s.lv.length); s.mu = w2.mult ? w2.mult(X, j0) : 1; s.amt = s.lv.map(([, fr]) => fr * s.mu * before); }
+    if (jj !== s.jj) { s.jj = jj; s.ref = w2.ref ? w2.ref(X, j0) : c[j0]; s.lv = typeof w2.lv === 'function' ? w2.lv(X, j0) : w2.lv; s.done = new Uint8Array(s.lv.length); s.mu = (w2.mult ? w2.mult(X, j0) : 1) * (w2.multS ? w2.multS({ X, j: j0, cash, units, p: c[j0] }) : 1); s.amt = s.lv.map(([, fr]) => fr * s.mu * before); }
     for (let q = 0; q < s.lv.length; q++) { if (w2.once && s.done[q]) continue; const lim = s.ref * (1 - s.lv[q][0]); if (!(X.l[i] <= lim && cash > 0)) continue;
-      const amt = Math.min(cash, s.amt[q]); if (!(amt > 0)) continue; units += (amt * (1 - FEE)) / lim; cash -= amt; s.done[q] = 1; if (w2.log) w2.log.push([X.name, i, s.lv[q][0], amt, lim, c[i]]); } } };
+      const amt = Math.min(w2.pan === 'protect' ? Math.max(0, cash - st.owed) : cash, s.amt[q]); if (!(amt > 0)) continue; units += (amt * (1 - FEE)) / lim; cash -= amt; s.done[q] = 1; if (w2.log) w2.log.push([X.name, i, s.lv[q][0], amt, lim, c[i]]); } } };
   /* wk, круг 6: «фитильная продажа» — зеркало ловушки, pol.wickS = { lv: [[k, f], …], every, phase, once, size: 'place', mode: 'close', age, day, fee,
        cond(X, jj, a) — режим (решение на окно), minU(X) — минимальная продажа в монетах стенда, rebuy: { d, f, days } — после продажи лимитка на откуп
        ниже цены продажи на d, на долю f выручки, живёт days дней }. Если максимум дня X.h[i] ≥ ref × (1 + k) — продано f позиции по лимиту, выручка в резерв.
