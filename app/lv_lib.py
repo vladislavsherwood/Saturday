@@ -141,8 +141,8 @@ def mae(R):
 
 # ---------- портфель с плечом: поминутно (по 5-мин свечам) ----------
 @njit(cache=True)
-def _port(g0, g1, side, r, fund, off, ln, cid, mm, lmax, w, O, H, Lo, C, G,
-          m, L, cap, K, cross, stop, slp_stop, fee_in, fee_out, wick, ruin_lvl, day_bars):
+def _port(g0, g1, side, r, fund, off, ln, cid, mm, lmax, w, rest, O, H, Lo, C, G,
+          m, L, cap, K, Kr, cross, stop, slp_stop, fee_in, fee_out, wick, ruin_lvl, day_bars):
     """g0/g1 — глобальные номера свечей входа/выхода; G — число свечей периода. m — доля счёта на маржу сделки (× w[i]), L — плечо (≤ lmax[i]),
     cap — потолок суммы номиналов / счёт, K — максимум позиций, cross 1 — кросс-маржа, stop — стоп (доля, 0 — нет), wick — добавка к фитилю (марк хуже).
     Возвращает статистику и дневной ряд стоимости счёта (на закрытии, по худшему минимуму)."""
@@ -155,19 +155,31 @@ def _port(g0, g1, side, r, fund, off, ln, cid, mm, lmax, w, O, H, Lo, C, G,
         if ruined: break
         # 1) входы на этой свече (размер — от стоимости счёта на прошлом закрытии)
         while nxt < n and g0[nxt] < b: nxt += 1
+        cnt0 = 0; Nsum0 = 0.0
+        if nxt < n and g0[nxt] == b:
+            for p in range(P):
+                if po_i[p] >= 0:
+                    Nsum0 += po_N[p]
+                    if rest[po_i[p]] == 1: cnt0 += 1
         while nxt < n and g0[nxt] == b:
             i = nxt; nxt += 1
             busy = False; cnt = 0; Nsum = 0.0; Msum = 0.0
             for p in range(P):
                 if po_i[p] >= 0:
-                    cnt += 1; Nsum += po_N[p]; Msum += po_M[p]
+                    Nsum += po_N[p]; Msum += po_M[p]
+                    if rest[po_i[p]] == 0: cnt += 1
                     if cid[po_i[p]] == cid[i]: busy = True
-            if busy or cnt >= K: continue
+            if w[i] <= 0: continue
             Li = min(L, lmax[i]); AV = lastAV
             if AV <= 0: continue
             Mi = m * w[i] * AV; Ni = Mi * Li
-            if Nsum + Ni > cap * AV + 1e-12: continue
-            if Msum + Mi > AV + 1e-12: continue
+            if rest[i] == 1:
+                # лимитка стояла с начала свечи: в общем обвале исполняются все стоящие ордера одновременно — ограничения проверяем по состоянию на начало свечи
+                if busy or cnt0 >= Kr or Nsum0 + Ni > cap * AV + 1e-12: continue
+            else:
+                if busy or cnt >= K: continue
+                if Nsum + Ni > cap * AV + 1e-12: continue
+                if Msum + Mi > AV + 1e-12: continue
             for p in range(P):
                 if po_i[p] < 0:
                     po_i[p] = i; po_N[p] = Ni; po_M[p] = Mi; po_L[p] = Li
@@ -218,7 +230,9 @@ def _port(g0, g1, side, r, fund, off, ln, cid, mm, lmax, w, O, H, Lo, C, G,
     return E if not ruined else min(E, lastAV), mdd, ruined, nliq, nstop, taken, maxexp, dclose, dlow, pnl_w, pnl_l, ruin_bar
 
 
-def port(R, period, m=0.1, L=1.0, cap=1.0, K=64, cross=False, stop=0.0, w=None, xslip=0.0, wick=0.0, ruin_lvl=0.1, lev_by_coin=None, nf=None, stop_slip=0.0):
+def port(R, period, m=0.1, L=1.0, cap=1.0, K=64, cross=False, stop=0.0, w=None, xslip=0.0, wick=0.0, ruin_lvl=0.1, lev_by_coin=None, nf=None, stop_slip=0.0, rest=None, Kr=64):
+    """rest — массив 0/1 «лимитка стояла заранее»: такие сделки в одной свече исполняются все сразу (ограничения — по состоянию на начало свечи, Kr — максимум открытых
+    лимитных позиций, при котором лимитки ещё выставлены). K — максимум прочих (рыночных) позиций. По умолчанию rest=None — всё последовательно, как в кругах 2–6 (оптимистично для WL)."""
     """портфель по сделкам R в периоде. L — плечо (число или None = максимальное плечо монеты); lev_by_coin — словарь потолков плеча.
     Возвращает dict: eq, cagr, mdd, ruined, nliq, nstop, taken, n, maxexp, daily (закрытие), dlow."""
     if R is None or not len(R["r"]):
@@ -235,8 +249,9 @@ def port(R, period, m=0.1, L=1.0, cap=1.0, K=64, cross=False, stop=0.0, w=None, 
         ww = ww * nf / np.minimum(Lx, lm); m = 1.0
     rr = R["r"] - 2 * xslip if xslip else R["r"]
     day_bars = 86400000 // tfm
-    eq, mdd, ru, nl, ns, tk, mx, dc, dlw, pw, pl, rb = _port(g0, g1, R["side"], rr, R["fund"], R["off"], R["ln"], cid, mm, lm, ww, R["O"], R["H"], R["Lo"], R["C"], G,
-                                                     float(m), Lx, float(cap), int(K), int(cross), float(stop), 0.0003 + xslip + stop_slip, S.TAKER, S.TAKER,
+    rs = np.zeros(len(R["r"]), np.int64) if rest is None else np.asarray(rest, np.int64)
+    eq, mdd, ru, nl, ns, tk, mx, dc, dlw, pw, pl, rb = _port(g0, g1, R["side"], rr, R["fund"], R["off"], R["ln"], cid, mm, lm, ww, rs, R["O"], R["H"], R["Lo"], R["C"], G,
+                                                     float(m), Lx, float(cap), int(K), int(Kr), int(cross), float(stop), 0.0003 + xslip + stop_slip, S.TAKER, S.TAKER,
                                                      float(wick), float(ruin_lvl), int(day_bars))
     dc = dc[np.isfinite(dc)]; dlw = dlw[np.isfinite(dlw)]
     yrs = (period[1] - period[0]) / 86400000 / 365.25
