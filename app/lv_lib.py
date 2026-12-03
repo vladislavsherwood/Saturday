@@ -64,7 +64,7 @@ def _px_in(d, mode, a, slp, lim):
     return o if ((s > 0 and o < L) or (s < 0 and o > L)) else L
 
 
-def gen(mk, period, coins=ALL, tf=5, name=None, **kw):
+def gen(mk, period, coins=ALL, tf=5, name=None, delays=(0, 1), **kw):
     """сделки сигнала mk (как sx_lib.trades: худший из задержек 0/1 по монете внутри периода) + путь цены от входа до выхода.
     Возвращает dict массивов: sym, t_in, t_out, side, r (чистый доход на номинал после комиссий, без фандинга), why, fund (фандинг на номинал за удержание, + = платим),
     off/ln — смещение пути; пути O/H/Lo/C — цены свечей / цена входа."""
@@ -76,7 +76,7 @@ def gen(mk, period, coins=ALL, tf=5, name=None, **kw):
         if not os.path.exists(os.path.join(S.DIR, f"{s}.npz")): continue
         d = S.load(s, tf); sig, ex = mk(d); kk = {**kw, **ex}
         best = None
-        for dl in (0, 1):
+        for dl in delays:
             tr = X.bt2(d, sig, delay=dl, **kk)
             if len(tr):
                 t = d["t"][tr[:, 1].astype(int)]; tr = tr[(t >= period[0]) & (t < period[1])]
@@ -176,6 +176,7 @@ def _port(g0, g1, side, r, fund, off, ln, cid, mm, lmax, w, rest, O, H, Lo, C, G
             if rest[i] == 1:
                 # лимитка стояла с начала свечи: в общем обвале исполняются все стоящие ордера одновременно — ограничения проверяем по состоянию на начало свечи
                 if busy or cnt0 >= Kr or Nsum0 + Ni > cap * AV + 1e-12: continue
+                if cross == 0 and Msum + Mi > AV + 1e-12: continue   # изолированная: маржу под ордер нужно выделить заранее
             else:
                 if busy or cnt >= K: continue
                 if Nsum + Ni > cap * AV + 1e-12: continue
