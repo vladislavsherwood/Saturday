@@ -1,0 +1,21 @@
+{
+  "study": "c20",
+  "date": "2026-12-06",
+  "question": "Увеличивать покупки, когда BTC ниже длинной скользящей средней (50 нед.), деньги — из резерва стратегии",
+  "base": "combo8 с F75p (c11_cands.ALL.F75p)",
+  "accepted": false,
+  "decision": "combo8 с F75p без изменений",
+  "best_tested": {
+    "name": "Q",
+    "rule": "BTC close / SMA(350 дн) - 1 < -0.20 (день решения): взнос x3 в дни без покупки правила (2 доп. взноса из резерва), доля покупок правил x1.5 (не больше 100% резерва)",
+    "policy": "c20_lib.bm({ x: 0.2, kU: 3, kR: 1.5 })",
+    "tune_sum": 0.209,
+    "check": { "income": 0.024, "strict_ex50": true, "n100": 0.007, "n100_better_worse": "25/20", "h2": 0.0,
+      "portfolio_dmed": -0.003, "portfolio_dp10": 0.0, "portfolio_better_worse": "11/51 of 102",
+      "margin_rules_part": "0 liquidations, level 1.61 (-30%: 1.15)", "margin_contribution_part": "not checked" },
+    "fails": ["портфель пользователя: Δмед < 0, лучше 11/102 < 2/3", "эпизоды: подбор = 2018-19, доход = 2022, портфель в 2022 хуже; 2026 = 0"]
+  },
+  "now_2026_12_05": { "btc_close": 43018, "sma50w": 73559, "dev_sma50w": -0.415, "q_condition_on_since": "2026-12-02/03",
+    "effect": "нет: все 14 монет на правиле fng<10, резерв пуст — Q ничего не добавляет" },
+  "journal": "research/c20_journal.md"
+}
