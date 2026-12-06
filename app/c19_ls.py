@@ -18,8 +18,10 @@ def evp(sym_sig, sym_px, g):
     """события детектора на sym_sig → (день, цена входа в sym_px: открытие следующего 5-мин бара × 1,001)"""
     key = (sym_sig, sym_px, tuple(sorted(g.items())))
     if key in _EV: return _EV[key]
+    g = dict(g); us = g.pop("us", False); dl = g.pop("delay", 1)
     ev = L.events(sym_sig, **g); ms = L.load(sym_sig); mp = L.load(sym_px)
-    te = ms.t.values[ev] + L.MS5  # открытие следующего бара
+    te = ms.t.values[ev] + L.MS5 * dl  # открытие бара через dl баров после сигнала (1 — следующий)
+    if us: te = te[L.us_open(te)]  # только часы биржи США (ETF)
     j = np.searchsorted(mp.t.values, te)
     ok = (j < len(mp)) & (mp.t.values[np.minimum(j, len(mp) - 1)] - te < 30 * 60_000)
     out = pd.DataFrame({"day": (te[ok] // 86_400_000).astype(int), "px": mp.o.values[j[ok]] * 1.001, "t": te[ok]})
