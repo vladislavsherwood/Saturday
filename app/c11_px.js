@@ -56,6 +56,10 @@ function edge(X, S, lag, part = 'full', rec = false, pol = null) {
   let a0 = 0, b = X.n; if (part === 'h1') b = Math.floor(X.n / 2); if (part === 'h2') a0 = Math.floor(X.n / 2);
   const c = X.c, R = compile(X, S.rules), I = X.ind;
   let cash = 0, units = 0, du = 0, st = { owed: 0, spent: 0, r0: 0, ep: -1 }; const tr = rec ? [] : null;
+  /* c13 (2026-12-06): pol.grad = { cap, days, from: 'day' | 'start', sellClear } — постепенные покупки из резерва: в день тратится не больше cap резерва
+     (резерва на начало дня или на начало очереди), остаток просьбы правил копится в очередь и тратится в следующие дни (не дольше days дней после последней просьбы);
+     sellClear — день продажи обнуляет очередь. Без pol.grad поведение прежнее. */
+  const G = pol && pol.grad ? pol.grad : null, gq = { q: 0, end: -1, r0: 0 };
   /* wk (2026-11-19): расширения «ловушки для фитилей» pol.wick — все необязательные; без них поведение прежнее (dcaf):
        once  — уровень исполняется не больше одного раза за окно заявок (every > 1: заявка исполнилась — до следующего обновления её нет);
        size: 'place' — размер заявки фиксируется при выставлении: f × резерв на момент обновления (не больше текущего резерва);
@@ -156,7 +160,7 @@ function edge(X, S, lag, part = 'full', rec = false, pol = null) {
     }
     if (wk && w.first) wickStep(i, j, before);
     if (q >= 0 && R[q].r.sellU) { const amt = Math.min(units * p, R[q].r.sellU * UNIT); if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); if (rec) tr.push({ i, s: -1, amt, p, q }); } } // dms: продать на сумму sellU взносов (взнос дня уходит в резерв)
-    else if (a < 0) { const amt = -a * units * p; if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); if (wk) for (const L of wk.lots) L.u *= 1 + a; if (rec) tr.push({ i, s: -1, amt, p, q }); } }
+    else if (a < 0) { if (G && G.sellClear) gq.q = 0; const amt = -a * units * p; if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); if (wk) for (const L of wk.lots) L.u *= 1 + a; if (rec) tr.push({ i, s: -1, amt, p, q }); } }
     else if (a > 0) {
       let want, pan = false, rel = 0, oth = false, relO = 0;
       if (pol && pol.buy && q >= 0 && R[q].p) { const share = a - 1, fr = Math.min(share, Math.max(0, pol.buy({ X, j, share, before, st }))); want = UNIT + fr * before; st.owed = Math.min(before + UNIT - want, st.owed + (share - fr) * before); pan = true; }
@@ -165,7 +169,15 @@ function edge(X, S, lag, part = 'full', rec = false, pol = null) {
       if (pol && pol.release && st.owed > 0 && j >= 0) { const k = pol.release({ X, j, before, st }); if (k > 0) { rel = Math.min(1, k) * st.owed; st.owed -= rel; } }
       if (pol && pol.releaseO && st.oo > 0 && j >= 0) { const k = pol.releaseO({ X, j, before, st }); if (k > 0) { relO = Math.min(1, k) * st.oo; st.oo -= relO; } }
       if (pol && pol.extra && j >= 0) { const k = pol.extra({ X, j, before, st }); if (k > 0) rel += Math.min(1, k) * before; } // докупка из резерва (доля резерва накануне)
-      const amt = Math.min(cash, want + rel + relO); units += (amt * (1 - FEE)) / p; cash -= amt;
+      let tot = want + rel + relO;
+      if (G && j >= 0) { // c13 grad: покупка из резерва не больше cap в день, остаток — в очередь на следующие дни (до days дней)
+        if (i > gq.end) gq.q = 0;
+        const base = a < 1 ? Math.min(tot, want) : Math.min(tot, UNIT), En = Math.max(0, tot - base);
+        if (En > 0) { if (!(gq.q > 0)) gq.r0 = before; gq.end = i + (G.days || 0); }
+        const E = En + gq.q, lim = G.cap * (G.from === 'start' ? gq.r0 || before : before), sp = Math.min(E, lim);
+        gq.q = G.days ? E - sp : 0; tot = base + sp;
+      }
+      const amt = Math.min(cash, tot); units += (amt * (1 - FEE)) / p; cash -= amt;
       if (pan || rel) st.spent += amt - UNIT;
       if (rec && amt > UNIT + 1e-9) tr.push({ i, s: 1, amt: amt - UNIT, p, q, pan: pan || rel > 0, oth: oth || relO > 0 });
     }
