@@ -350,7 +350,7 @@ window.addEventListener("resize", () => { if ($("pnlC")) drawPnl(); });
 
 // короткая подпись действия для строки актива: что сделать и почему
 function phrase(i) {
-  if (i.wick && i.wick.buy > 0) return `<i>фитиль −${num(i.wick.drop * 100)}%: купить по рынку $${big(i.wick.buy)}</i>`;
+  if (i.wick && i.wick.buy > 0) return `<i>фитиль −${num(i.wick.drop_low * 100)}%: купить по рынку $${big(i.wick.buy)}</i>`;
   if (i.reserve_mode) {
     const a = i.plan_today, why = (i.action || "").split(/:| — /)[0];   // имя сработавшего правила, без повтора действия
     if (i.wait) return `<i>копим $${big(i.wait.have)} из $${big(i.wait.need)}</i> · минимум открытия перпа`;
@@ -403,7 +403,7 @@ function render() {
     </div>`;
   drawPnl();
   const wk = items.filter((i) => i.wick && i.wick.buy > 0);
-  $("list").innerHTML = (wk.length ? `<div class="act wk on" style="margin:0 0 10px"><b>Фитиль: купить по рынку</b><p>${wk.map((i) => `${esc(short(i.symbol))} −${num(i.wick.drop * 100)}% — $${big(i.wick.buy)}`).join(" · ")}</p></div>` : "") + '<div class="list">' + items.map(row).join("") + "</div>";
+  $("list").innerHTML = (wk.length ? `<div class="act wk on" style="margin:0 0 10px"><b>Фитиль: купить по рынку</b><p>${wk.map((i) => `${esc(short(i.symbol))} −${num(i.wick.drop_low * 100)}% — $${big(i.wick.buy)}`).join(" · ")}</p></div>` : "") + '<div class="list">' + items.map(row).join("") + "</div>";
 }
 
 function row(i) {
@@ -494,7 +494,8 @@ function wickBar(w) {
 }
 function wickCard(i) {
   const w = i.wick; if (!w) return "";
-  const now = `${w.drop > 0.0005 ? "−" + num(w.drop * 100) : "0"}% от вчерашнего закрытия`;
+  const rd = w.ref_day ? w.ref_day.slice(8, 10) + "." + w.ref_day.slice(5, 7) : "";
+  const now = `${w.drop > 0.0005 ? "−" + num(w.drop * 100) : "0"}% от закрытия ${rd}${w.drop_low > w.drop + 0.005 ? ", минимум был −" + num(w.drop_low * 100) + "%" : ""}`;
   if (w.buy > 0) return `<div class="act wk on"><b>Фитиль: купить сейчас по рынку $${big(w.buy)}</b><p>Цена $${qty(w.price)}, ${now}. Из резерва, без плеча. После покупки запишите сделку.</p>${wickBar(w)}</div>`;
   const none = w.levels.every((L) => !L.amount && !L.done);
   return `<div class="act wk"><div class="wk-h"><b>Фитиль</b><span>${now}</span></div>${wickBar(w)}

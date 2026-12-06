@@ -250,27 +250,37 @@ function today() {
     reserve: sum(items, (i) => i.reserve || 0), holding: sum(items, (i) => i.holding || 0), scan: !!sampler, strategies: names,
     value: sum(items, (i) => i.value || 0), invested_total: sum(items, (i) => i.invested_total || 0), pnl: sum(items, (i) => i.pnl || 0), debt: sum(items, (i) => i.debt || 0) };
 }
-// Фитиль — уведомление на покупку по рынку (по просьбе пользователя вместо лимиток): цена сейчас (цена этой минуты от страницы-хозяина,
-// без неё — закрытие дня) ниже вчерашнего закрытия на 25 / 40 / 60% → купить по рынку 15 / 25 / 35% свободного резерва (без непокупленных
-// взносов и без сегодняшней сделки по плану). Каждый уровень — раз в день: уже есть покупка сегодня по цене не выше уровня (+0,5%) — уровень закрыт.
+// Фитиль — уведомление на покупку по рынку (по просьбе пользователя вместо лимиток). Лесенка как у combo7: опора — закрытие дня обновления
+// лесенки (день, где номер дня от 1970-01-01 делится на every; лесенка живёт every дней до следующего обновления), уровни −25 / −40 / −60%
+// от опоры → купить по рынку 15 / 25 / 35% свободного резерва (без непокупленных взносов и без сегодняшней сделки по плану).
+// Уровень достигнут, если минимум цены с опорного закрытия (дневные минимумы после опоры, часовые минимумы сегодня и цена этой минуты) ≤ уровня.
+// Каждый уровень — раз за окно лесенки: уже есть покупка в окне по цене не выше уровня (+0,5%) — уровень закрыт.
 // Уровень меньше минимума биржи прибавляется к следующему, более глубокому. Только свои деньги, без займа.
 function wick(t, W, h, day, unit, mode, it, due) {
   const last = h.t.length - 1; if (last < W.age) return null;
-  const ref = h.c[last], price = h.price, live = !!(intra && Date.now() - intra.got < 6 * 3600e3 && intra.coins && intra.coins[t.symbol]);
-  const drop = Math.max(0, 1 - price / ref), dOf = (d) => new Date(d * 864e5).toISOString().slice(0, 10);
+  const every = Math.max(1, W.every || 1), ri = Math.max(0, last - (((h.t[last] % every) + every) % every)), ref = h.c[ri];
+  const price = h.price, ic = intra && Date.now() - intra.got < 6 * 3600e3 && intra.coins ? intra.coins[t.symbol] : null, live = !!ic;
+  const dOf = (d) => new Date(d * 864e5).toISOString().slice(0, 10), lows = h.l || h.c;
+  // минимум с опорного закрытия: дни после опоры (закрытые) + часы сегодняшнего дня + цена сейчас
+  let low = price > 0 ? price : Infinity, lowDay = day;
+  for (let q = ri + 1; q <= last; q++) { const v = lows[q] > 0 ? lows[q] : h.c[q]; if (v > 0 && v < low) { low = v; lowDay = dOf(h.t[q]); } }
+  if (ic && ic.t) { const h0 = (h.t[last] + 1) * 24; for (let q = 0; q < ic.t.length; q++) { const v = (ic.l || ic.c)[q]; if (ic.t[q] >= h0 && v > 0 && v < low) { low = v; lowDay = day; } } }
+  const drop = Math.max(0, 1 - price / ref), dropLow = isFinite(low) ? Math.max(0, 1 - low / ref) : drop;
   const own = it.done ? 0 : Math.max(due || 0, (it.amount || 0) - (it.borrowed || 0));
-  const free = Math.max(0, (it.reserve || 0) - own);
-  const fills = mem.trades.filter((r) => r.symbol === t.symbol && r.side !== "sell" && r.day === day);
+  const free = Math.max(0, (it.reserve || 0) - own), refDay = dOf(h.t[ri]);
+  const fills = mem.trades.filter((r) => r.symbol === t.symbol && r.side !== "sell" && r.day > refDay && r.day <= day);
   const minFor = (px) => (mode === "perp" ? Math.max(5, 0.01 * px) : MIN_ORDER);
   let carry = 0, buy = 0; const levels = [];
   for (const [k, f] of W.lv) {
-    const px = ref * (1 - k), done = fills.some((r) => r.price <= px * 1.005), L = { pct: Math.round(k * 100), price: px, amount: 0, done, hit: drop >= k };
+    const px = ref * (1 - k), done = fills.some((r) => r.price <= px * 1.005), hit = dropLow >= k;
+    const L = { pct: Math.round(k * 100), price: px, amount: 0, done, hit, hit_day: hit ? lowDay : null, now: drop >= k };
     carry += f * free;
     if (done) { carry = 0; levels.push(L); continue; }
     if (carry < minFor(px)) { L.merged = true; levels.push(L); continue; }
     L.amount = r2(carry); carry = 0; if (L.hit) buy += L.amount; levels.push(L);
   }
-  return { ref, ref_day: dOf(h.t[last]), price, live, drop, levels, buy: r2(buy), free: r2(free), perp: mode === "perp" };
+  return { ref, ref_day: refDay, every, window_end: dOf(h.t[ri] + every), price, live, drop, low: isFinite(low) ? low : null, low_day: lowDay, drop_low: dropLow,
+    levels, buy: r2(buy), free: r2(free), perp: mode === "perp" };
 }
 // Что изменилось со вчера. Решение на сегодня — последнее в плане, вчерашнее — перед ним; семейство правила на каждый день
 // лежит рядом одной буквой. streak — сколько дней подряд держится сегодняшнее (тот же сигнал в ту же сторону);
