@@ -118,6 +118,8 @@ def parse(nm):
     for part in nm.split("&"):
         part = part.strip()
         if part in VARS: sp, w = VARS[part]
+        elif part == "w0": sp, w = VARS["без базового плеча (scheme6 lp=lr=1, дно 1)"]  # мир 0: снять плечо схемы
+        elif " =" in part: f_, k_ = part.split(" ="); sp, w = {f_: ("=", float(k_))}, F75  # «семья =k» — плечо k вместо схемы
         else:  # «семья +a» с любым a; wk / wkx / wk+wkx — плечо лесенок
             f_, a_ = part.split(" +"); a_ = float(a_)
             if f_ in ("wk", "wkx", "wk+wkx"): sp, w = {}, multi([(0, 1.0), (1, 0.75), (2, 0.75)], wlv=[1 + a_ if f_ != "wkx" else 1, 1 + a_ if f_ != "wk" else 1, 1 + a_ if f_ != "wk" else 1])
