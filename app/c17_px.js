@@ -162,7 +162,7 @@ function edge(X, S, lag, part = 'full', rec = false, pol = null) {
     }
     if (wk && w.first) wickStep(i, j, before);
     if (q >= 0 && R[q].r.sellU) { const amt = Math.min(units * p, R[q].r.sellU * UNIT); if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); if (rec) tr.push({ i, s: -1, amt, p, q }); } } // dms: продать на сумму sellU взносов (взнос дня уходит в резерв)
-    else if (a < 0 && SF) { // c17: pol.sf = { th, reset: 'buy' | 'none', days } — продажа правила копится (1 − Π(1 + a)); исполняется вся накопленная доля, когда она ≥ th
+    else if (a < 0 && SF && !(SF.win && X.ind.t[i] >= SF.win[0] && X.ind.t[i] <= SF.win[1])) { // win: [день, день] — в окне фильтр выключен (продажа как обычно) // c17: pol.sf = { th, reset: 'buy' | 'none', days } — продажа правила копится (1 − Π(1 + a)); исполняется вся накопленная доля, когда она ≥ th
       if (sfs.n >= 0 && SF.days && i - sfs.last > SF.days) sfs.pend = 0; sfs.pend = 1 - (1 - sfs.pend) * (1 + a); sfs.last = i;
       if (sfs.pend >= SF.th - 1e-12) { const f = Math.min(1, sfs.pend); sfs.pend = 0; const amt = f * units * p; if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); if (wk) for (const L of wk.lots) L.u *= 1 - f; if (rec) tr.push({ i, s: -1, amt, p, q }); } } }
     else if (a < 0) { if (G && G.sellClear) gq.q = 0; const amt = -a * units * p; if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); if (wk) for (const L of wk.lots) L.u *= 1 + a; if (rec) tr.push({ i, s: -1, amt, p, q }); } }

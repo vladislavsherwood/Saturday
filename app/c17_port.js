@@ -77,7 +77,7 @@ function mk(X, S, lag, i0, pol, b = X.n) {
     }
     if (wk && w.first) wickStep(i, j, before);
     if (q >= 0 && R[q].r.sellU) { const amt = Math.min(units * p, R[q].r.sellU * UNIT); if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); o.sold += amt * (1 - FEE); } }
-    else if (a < 0 && SF) {
+    else if (a < 0 && SF && !(SF.win && X.ind.t[i] >= SF.win[0] && X.ind.t[i] <= SF.win[1])) { // win: [день, день] — в окне фильтр выключен (продажа как обычно)
       if (SF.days && i - sfs.last > SF.days) sfs.pend = 0; sfs.pend = 1 - (1 - sfs.pend) * (1 + a); sfs.last = i;
       if (sfs.pend >= SF.th - 1e-12) { const f = Math.min(1, sfs.pend); sfs.pend = 0; const amt = f * units * p; if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); o.sold += amt * (1 - FEE); if (wk) for (const L of wk.lots) L.u *= 1 - f; } } }
     else if (a < 0) { const amt = -a * units * p; if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); o.sold += amt * (1 - FEE); if (wk) for (const L of wk.lots) L.u *= 1 + a; } }
