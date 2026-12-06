@@ -143,3 +143,10 @@ function allEv(set, mode = 'res', lag = 0) { const key = set + ':' + mode + ':' 
 // отбор событий по условию и окну дат
 const pick = (M, cond, a = -Infinity, b = Infinity) => [...M.values()].filter((e) => e.t >= a && e.t < b && cond(e.t));
 module.exports.allEv = allEv; module.exports.pick = pick;
+// «местное» преимущество дней условия: лог(стоимость дня) − медиана лог(стоимости) дней БЕЗ условия в ±w дн (тот же горизонт; нужно ≥ 5 таких дней); по каждому дню условия
+function local(M, cond, k = 1, w = 180, a = -Infinity, b = Infinity) {
+  const all = [...M.values()].filter((x) => isFinite(x.hv[k])), d = [];
+  for (const e of all) { if (e.t < a || e.t >= b || !cond(e.t)) continue; const loc = []; for (const x of all) if (Math.abs(x.t - e.t) <= w && !cond(x.t)) loc.push(Math.log(x.hv[k])); if (loc.length >= 5) d.push(Math.log(e.hv[k]) - qq(loc, 0.5)); }
+  return { n: d.length, med: qq(d, 0.5), p10: qq(d, 0.1), up: d.filter((x) => x > 0).length / (d.length || 1), d };
+}
+module.exports.local = local;
