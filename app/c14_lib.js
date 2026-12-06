@@ -105,13 +105,14 @@ function maxWin(D, w = 365) { let mx = 0, s = 0, a = 0; for (let b = 0; b < D.le
 function pfDep(pol, o = {}) {
   const base = o.base || BASE, polA = { ...pol, dep: { cmpA: pol } }, coins = o.coins || PF.USER;
   const run = (ts, t1f) => ts.map((t) => depStart(coins, pol, polA, base, t, t1f)).filter(Boolean);
-  const F = run(PF.SF, Infinity), H = o.h1 === false ? [] : run(PF.SH1, PF.H1END);
+  const F = o.full === false ? [] : run(PF.SF, Infinity), H = o.h1 === false ? [] : run(PF.SH1, PF.H1END);
   const agg = (R) => { if (!R.length) return null; const dU = R.map((x) => x.mS - x.mU), dA = R.map((x) => x.mS - x.mA), iU = R.map((x) => x.iS - x.iU), iA = R.map((x) => x.iS - x.iA);
     const S = R.map((x) => x.mS), U = R.map((x) => x.mU), A = R.map((x) => x.mA);
     return { n: R.length, medU: q_(S, 0.5) - q_(U, 0.5), medA: q_(S, 0.5) - q_(A, 0.5), p10U: q_(S, 0.1) - q_(U, 0.1), p10A: q_(S, 0.1) - q_(A, 0.1),
       upU: dU.filter((v) => v > 1e-9).length, dnU: dU.filter((v) => v < -1e-9).length, upA: dA.filter((v) => v > 1e-9).length, dnA: dA.filter((v) => v < -1e-9).length,
       irrU: q_(iU, 0.5), irrA: q_(iA, 0.5), irrS: q_(R.map((x) => x.iS), 0.5), depPct: q_(R.map((x) => x.dep / x.inv0), 0.5) }; };
   const f = agg(F), h = agg(H);
+  if (!f) return { f, h, txt: h ? `ПФ-деп h1: к U Δмед ${sg(h.medU)} к A ${sg(h.medA)} ΔIRR к U ${(100 * h.irrU).toFixed(2)} к A ${(100 * h.irrA).toFixed(2)} п.п.` : '' };
   const fd = depFlows(coins, pol, PF.SF[0]);
   const free = { tot: fd.tot / fd.uDay, y: maxWin(fd.D) / fd.uDay, n: fd.D.length }; // в днях взноса портфеля
   const txt = `ПФ-деп: к U Δмед ${sg(f.medU)} p10 ${sg(f.p10U)} ${f.upU}/${f.dnU} | к A Δмед ${sg(f.medA)} p10 ${sg(f.p10A)} ${f.upA}/${f.dnA} | ΔIRR к U ${(100 * f.irrU).toFixed(2)} п.п. к A ${(100 * f.irrA).toFixed(2)} п.п. (IRR ${(100 * f.irrS).toFixed(1)}%)` +
