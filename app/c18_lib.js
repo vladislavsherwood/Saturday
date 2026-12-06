@@ -117,10 +117,10 @@ function summ(E, k = 1, uniN = 0) {
     mult: qq(v, 0.5), btcMed: qq(b.map((x, n) => irrOf(x, days(R[n]))), 0.5), holdMed: qq(hd.map((x, n) => irrOf(x, days(R[n]))), 0.5), fb: nb / R.length, fh: nhv ? nh / nhv : NaN, f4: p4 / R.length, irr, v, R };
 }
 const line = (s) => (s.n ? `n ${s.n} (эп ${s.ne}) IRR мед ${pct(s.med)} p10 ${pct(s.p10)} потерь ${(100 * s.loss).toFixed(0)}% худш ${pct(s.worst)} (×${s.worstV.toFixed(2)} ${day(s.worstT)}) | BTC мед ${pct(s.btcMed)} лучше BTC ${(100 * s.fb).toFixed(0)}% | равн.доли мед ${pct(s.holdMed)} лучше ${(100 * s.fh).toFixed(0)}% | >4% ${(100 * s.f4).toFixed(0)}%` : 'n 0');
-// риск по пути (до 3 лет): мин. стоимость / D, недель до безубытка после минимума (первый раз ≥ 1), доля путей, где ≥ 1 не вернулось за 3 года
-function risk(E) {
+// риск по пути (до 3 лет; у uniN — стоимость к уже внесённому): мин. стоимость / D, недель до безубытка после минимума (первый раз ≥ 1), доля путей, где ≥ 1 не вернулось за 3 года
+function risk(E, uniN = 0) {
   const mins = [], be = [], dd = []; let never = 0, m = 0;
-  for (const e of E) { const p = e.path; let mn = Infinity, km = 0, last = 0; for (let k = 0; k < NW; k++) { if (!e.okW[k]) break; last = k; if (p[k] < mn) { mn = p[k]; km = k; } } if (last < 104) continue; m++;
+  for (const e of E) { const p = uniN ? e.path.map((v, k) => v / Math.min(1, (k * WK + 1) / uniN)) : e.path; let mn = Infinity, km = 0, last = 0; for (let k = 0; k < NW; k++) { if (!e.okW[k]) break; last = k; if (p[k] < mn) { mn = p[k]; km = k; } } if (last < 104) continue; m++;
     mins.push(mn); let kb = -1; if (mn >= 1) kb = 0; else for (let k = km; k <= last; k++) if (p[k] >= 1) { kb = k; break; } if (kb < 0) { never++; be.push(Infinity); } else be.push(kb * WK);
     let pk = -Infinity, md = 0; for (let k = 0; k <= last; k++) { pk = Math.max(pk, p[k]); md = Math.max(md, 1 - p[k] / pk); } dd.push(md); }
   return { n: m, minMed: qq(mins, 0.5), minP10: qq(mins, 0.1), minW: Math.min(...mins), beMed: qq(be, 0.5), beP90: qq(be, 0.9), never: never / m, ddMed: qq(dd, 0.5), ddP90: qq(dd, 0.9),
