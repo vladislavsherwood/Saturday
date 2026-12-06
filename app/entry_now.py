@@ -62,10 +62,11 @@ broad=[t for t in bt if t in fng and fng[t]<=15 and ath[t]<-0.5 and t+366<=last]
 D=lambda t: datetime.date.fromordinal(719163+t).isoformat()
 names={'A':'всё сразу','B':'половина сразу + 8 недель понемногу','C':'тремя частями: сейчас, +30, +60 дн','D':'12 недель равными частями','E':'1/3 сразу + лимитки −15% и −30% (остаток на 90-й день)',
        'F':'1/3 сразу + лимитки −10/−20/−30% (остаток на 60-й день)','G2':'1/4 сразу + лимитки −15/−30/−45% (остаток на 120-й день)','G':'как стратегия: 25% остатка в день, пока страх < 10 (остаток на 90-й)','T':'1/3 сразу, остальное при закрытии выше средней 30 дн'}
-for nm,sample in (('эпизоды страх < 10',E),('шире: страх ≤ 15 и BTC ниже максимума > 50%, каждые 10 дн',broad)):
-    print(f'\n== {nm}: {len(sample)} стартов ==', ' '.join(D(t)[:7] for t in sample) if len(sample)<15 else '')
-    base={t:run(t,'A') for t in sample}
-    for k in names:
-        r=[run(t,k) for t in sample]
-        rel=[x[0]/base[t][0] for x,t in zip(r,sample)]
-        print(f"{names[k]:58s} год: ×{st.median([x[0] for x in r]):.2f} (худш ×{min(x[0] for x in r):.2f}) | к «всё сразу» мед {st.median(rel)-1:+.0%}, лучше в {sum(x>1 for x in rel)}/{len(rel)} | средняя цена к цене старта мед {st.median([x[3] for x in r]):+.0%} | худшая просадка вложенного мед {st.median([x[2] for x in r]):.0%}, худш {min(x[2] for x in r):.0%}")
+if __name__=='__main__':
+  for nm,sample in (('эпизоды страх < 10',E),('шире: страх ≤ 15 и BTC ниже максимума > 50%, каждые 10 дн',broad)):
+      print(f'\n== {nm}: {len(sample)} стартов ==', ' '.join(D(t)[:7] for t in sample) if len(sample)<15 else '')
+      base={t:run(t,'A') for t in sample}
+      for k in names:
+          r=[run(t,k) for t in sample]
+          rel=[x[0]/base[t][0] for x,t in zip(r,sample)]
+          print(f"{names[k]:58s} год: ×{st.median([x[0] for x in r]):.2f} (худш ×{min(x[0] for x in r):.2f}) | к «всё сразу» мед {st.median(rel)-1:+.0%}, лучше в {sum(x>1 for x in rel)}/{len(rel)} | средняя цена к цене старта мед {st.median([x[3] for x in r]):+.0%} | худшая просадка вложенного мед {st.median([x[2] for x in r]):.0%}, худш {min(x[2] for x in r):.0%}")
