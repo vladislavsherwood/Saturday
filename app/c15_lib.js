@@ -34,19 +34,21 @@ const nosell = (pol) => ({ ...pol, c7_act: (ctx) => { const a = pol.c7_act(ctx);
 const nowick = (pol) => ({ ...pol, wick: undefined, wickX: undefined });
 const SC = new Map();
 /* тень combo8 со старта t0 до t1: по дням — стоимость монет V[k][d], кэш C[k][d], всего W[d]; вложено по дням; налог (25%, средняя цена, перенос убытков) по желанию */
-function shadow(pol, t0, { t1 = TEND, M = 1000, y = 0, tax = 0, lag = 0, key = null } = {}) {
-  const ck = key && `${key}|${t0}|${t1}|${M}|${y}|${tax}|${lag}`;
+function shadow(pol, t0, { t1 = TEND, M = 1000, y = 0, tax = 0, lag = 0, key = null, w = [1, 1, 1], stk = [0, 0, 0] } = {}) {
+  const ck = key && `${key}|${t0}|${t1}|${M}|${y}|${tax}|${lag}|${w}|${stk}`;
+  const gs = stk.map((r) => Math.pow(1 + r, 1 / 365));
   if (ck && SC.has(ck)) return SC.get(ck);
   const n = t1 - t0 + 1, g = Math.pow(1 + y, 1 / 365);
   const V = XS.map(() => new Float64Array(n)), Cc = XS.map(() => new Float64Array(n)), W = new Float64Array(n), DEP = new Float64Array(n);
   const st = XS.map(() => null), bas = [0, 0, 0], carry = [0, 0, 0]; let taxPaid = 0, nSell = 0, nBuyDays = 0;
   for (let t = t0, d = 0; t <= t1; t++, d++) {
-    const av = avail(t), na = av.filter(Boolean).length;
+    const av = avail(t), wa = av.reduce((a, x, k) => a + (x ? w[k] : 0), 0);
     for (let k = 0; k < 3; k++) {
       if (!av[k]) { if (st[k]) { V[k][d] = st[k].units * XS[k].c[st[k].i - 1]; Cc[k][d] = st[k].cash; } continue; }
       if (!st[k]) st[k] = PT.mk(XS[k], B.C.mini, lag, IDX[k].get(t), pol);
-      const s = st[k], u = (M / na) / ndays(t), p = px(k, t);
+      const s = st[k], u = (M * w[k] / wa) / ndays(t), p = px(k, t);
       if (y) s.cash *= g;
+      if (stk[k]) s.units *= gs[k]; // стейкинг: монеты растут, резерв — нет
       const c0 = s.cash, u0 = s.units;
       s.step(u); DEP[d] += u;
       if (tax || true) {
@@ -74,15 +76,15 @@ function shadow(pol, t0, { t1 = TEND, M = 1000, y = 0, tax = 0, lag = 0, key = n
 const ONEPLUS = (amt, n) => (n <= 10 ? 0 : Math.max(24, 0.003 * amt));
 const ZERO = (amt) => Math.max(2, 0.001 * amt);
 const NOFEE = () => 0;
-function etf(cfg, t0, { t1 = TEND, M = 1000, y = 0, ter = 0.0025, fee = NOFEE, tdOnly = true, log = null } = {}) {
-  const n = t1 - t0 + 1, g = Math.pow(1 + y, 1 / 365), dk = Math.pow(1 - ter, 1 / 365);
+function etf(cfg, t0, { t1 = TEND, M = 1000, y = 0, ter = 0.0025, terK = null, stk = [0, 0, 0], fee = NOFEE, tdOnly = true, log = null } = {}) {
+  const n = t1 - t0 + 1, g = Math.pow(1 + y, 1 / 365), dkK = [0, 1, 2].map((k) => Math.pow(1 - (terK ? terK[k] : ter), 1 / 365) * Math.pow(1 + stk[k], 1 / 365));
   const u = [0, 0, 0]; let cash = 0, mo = -1, nm = 0, fees = 0, nTr = 0, taxPaid = 0, carry = 0, nSell = 0, nTlh = 0, liqTax = 0; const bas = [0, 0, 0];
   const W = new Float64Array(n), DEP = new Float64Array(n), ctx = { cfg, u, M };
   const trd = []; // торговые дни месяца (для расписаний)
   for (let t = t0, d = 0; t <= t1; t++, d++) {
     if (ym(t) !== mo) { mo = ym(t); nm = 0; cash += M; DEP[d] += M; ctx.mStart = t; }
     if (y) cash *= g;
-    for (let k = 0; k < 3; k++) u[k] *= dk;
+    for (let k = 0; k < 3; k++) u[k] *= dkK[k];
     const P = [0, 1, 2].map((k) => px(k, t)), av = P.map((p) => p > 0);
     const val = () => u.reduce((s, x, k) => s + (x > 0 ? x * P[k] : 0), 0);
     const isTD = tdOnly ? TD.has(t) : true;
@@ -123,8 +125,8 @@ function dcaCfg(Bm, dates) {
   return { B: Bm, decide: (c) => {
     const tdm = []; for (let t = c.mStart; ym(t) === ym(c.mStart); t++) if (TD.has(t)) tdm.push(t);
     const pos = tdm.indexOf(c.t), di = dates.indexOf(pos); if (di < 0) return [];
-    const ks = [0, 1, 2].filter((k) => c.av[k]), rem = dates.filter((x) => x < tdm.length).length - di;
-    const amt = c.cash / Math.max(1, rem); return ks.map((k) => [k, amt / ks.length]);
+    const ks = [0, 1, 2].filter((k) => c.av[k]), rem = dates.filter((x) => x < tdm.length).length - di, ww = dcaCfg.w || [1, 1, 1], ws = ks.reduce((a, k) => a + ww[k], 0);
+    const amt = c.cash / Math.max(1, rem); return ks.map((k) => [k, amt * ww[k] / ws]);
   } };
 }
 const btcCfg = (Bm, dates) => ({ B: Bm, decide: (c) => { const r = dcaCfg(Bm, dates).decide(c); const s = r.reduce((a, [, x]) => a + x, 0); return s > 0 ? [[0, s]] : []; } });
@@ -137,6 +139,9 @@ function trackCfg(Bm, sh, o = {}) {
     const d = c.d - (o.dayLag || 0); if (d < 0) return [];
     const Ws = sh.W[d]; if (!(Ws > 0)) return [];
     const gaps = [0, 1, 2].map((k) => (c.av[k] ? (sh.V[k][d] / Ws) * c.Wv - c.u[k] * c.P[k] : 0));
+    if (o.pre) { // заранее: доля pre от взноса монеты на остаток месяца, если тень по монете вложена > 50% (режим «вкладывать взнос»)
+      const dl = ndays(c.t) - new Date(c.t * 864e5).getUTCDate() + 1, ww = o.w || [1, 1, 1], wa = [0, 1, 2].reduce((a, k) => a + (c.av[k] ? ww[k] : 0), 0);
+      for (let k = 0; k < 3; k++) if (c.av[k]) { const ck = sh.C[k][d], vk = sh.V[k][d]; if (vk / (vk + ck) > 0.5) gaps[k] += o.pre * c.M * ww[k] / wa * dl / ndays(c.t); } }
     const thr = th * c.M + thw * c.Wv;
     let tdLeft = 0; if (o.eom) { for (let t = c.t + 1; ym(t) === ym(c.t); t++) if (TD.has(t)) tdLeft++; }
     const out = [];
