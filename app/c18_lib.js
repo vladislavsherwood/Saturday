@@ -49,9 +49,12 @@ function resp(X, i0, mode = 'res', lag = 0) {
   const pol = mode === 'fast' ? { ...polFast, dep: { mode: 'res' } } : inRes ? { ...POL, dep: { mode: 'res' } } : POL;
   const m = PT.mk(X, S, lag, i0, pol, n, inRes ? D : 0);
   const path = new Float32Array(NW).fill(NaN), hv = new Float64Array(3).fill(NaN); let vEnd = NaN, dEnd = 0, mn = Infinity, dMin = 0;
+  const mon = /^m12/.test(mode) ? mode.slice(3) : null; // m12res / m12buy — D/12 раз в 30 дн, 12 раз (в резерв до решения дня / купить по закрытию)
   for (let i = i0, d = 0; i < n; i++, d++) {
+    if (mon === 'res' && d % 30 === 0 && d < 360) m.cash += D / 12;
     m.step(uniN && d < uniN ? D / uniN : 0);
     if (d === 0 && mode === 'buy') m.units += (D * (1 - FEE)) / X.c[i0];
+    if (mon === 'buy' && d % 30 === 0 && d < 360) m.units += (D / 12 * (1 - FEE)) / X.c[i];
     const v = m.val / D;
     if (d <= 1092 && d % WK === 0) path[d / WK] = v;
     for (let k = 0; k < 3; k++) if (d === H[k]) hv[k] = v;
@@ -89,6 +92,7 @@ function irrFlows(flows, val, tEnd) { const f = (r) => { const lr = Math.log1p(r
 const IRRC = new Map();
 function irrOf(v, days, uniN = 0) {
   if (!(v > 0)) return -1; if (!uniN) return Math.pow(v, 365 / days) - 1;
+  if (uniN === 'm12') { const fl = []; for (let d = 0; d < 360 && d <= days; d += 30) fl.push([d, 1 / 12]); return irrFlows(fl, v, days); }
   const key = uniN + ':' + days; let fl = IRRC.get(key); if (!fl) { fl = []; for (let d = 0; d < Math.min(uniN, days + 1); d++) fl.push([d, 1 / uniN]); IRRC.set(key, fl); }
   return irrFlows(fl, v, days);
 }
