@@ -32,7 +32,7 @@ def sim6w(C, LO, HI, ACT, GRP, SHW, LEVM, s0, LEV, stress, sh_rate, rate,
     NP = WPH.shape[0]
     wjj = np.full((NP, K), -10 ** 9); wdone = np.zeros((NP, K, max(NL, 1))); wamt = np.zeros((NP, K, max(NL, 1))); wref = np.zeros((NP, K))
     wlu = np.zeros((K, max(NL, 1))); wlr = np.zeros((K, max(NL, 1))); wld = np.zeros((K, max(NL, 1))); wsp = 0.0; wcnt = 0
-    vsk = np.zeros(K); vuk = np.zeros(K)
+    vsk = np.zeros(K); vuk = np.zeros(K); vdk = np.zeros(K)
     peak = 0.0; mdd = 0.0
     # wk, круг 6: фитильная продажа — окно, исполненные уровни, количество монет на уровень (доля позиции на момент выставления)
     NSK = SK.shape[0]; sjj = np.full(K, -10 ** 9); sref = np.zeros(K); sdone = np.zeros((K, max(NSK, 1))); sunits = np.zeros((K, max(NSK, 1)))
@@ -241,7 +241,7 @@ def sim6w(C, LO, HI, ACT, GRP, SHW, LEVM, s0, LEV, stress, sh_rate, rate,
         # считаются исполненными прямо перед проверкой (резерв потрачен, монеты по минимуму со стрессом), в состояние это не переносится
         VS = 0.0
         for k in range(K):
-            vsk[k] = 0.0; vuk[k] = 0.0
+            vsk[k] = 0.0; vuk[k] = 0.0; vdk[k] = 0.0
             if WST != 2 or NL == 0 or np.isnan(C[t, k]) or t <= WAGE[k] or (WGD > 0 and debt[k] > 0):
                 continue
             rr = max(r[k], 0.0); los = LO[t, k] * stress
@@ -254,6 +254,9 @@ def sim6w(C, LO, HI, ACT, GRP, SHW, LEVM, s0, LEV, stress, sh_rate, rate,
                     lim = wref[ph, k] * (1 - WK[q])
                     if los <= lim and lim > 0:
                         v = min(wamt[ph, k, q], rr); rr -= v; vsk[k] += v; vuk[k] += v * (1 - WFEE) / lim
+                        bwv = (WLV[ph] - 1.0) * v
+                        if bwv > 0:   # c14: плечо лесенки и в проверке «в худший момент»
+                            vuk[k] += bwv * (1 - WFEE) / lim; vdk[k] += bwv
             VS += vsk[k]
         if hl == 2:
             av = R - VS; mm = 0.0
@@ -265,7 +268,7 @@ def sim6w(C, LO, HI, ACT, GRP, SHW, LEVM, s0, LEV, stress, sh_rate, rate,
                     else:
                         av += pu[k] * lo; mm += MM[k] * pu[k] * lo
                     av -= su[k] * hi; mm += MMSH * su[k] * hi
-                av -= debt[k]; av += col[k]
+                av -= debt[k] + vdk[k]; av += col[k]
             if av > peak:
                 peak = av
             if peak > 0 and 1.0 - av / peak > mdd:
@@ -289,7 +292,7 @@ def sim6w(C, LO, HI, ACT, GRP, SHW, LEVM, s0, LEV, stress, sh_rate, rate,
                 if not np.isnan(C[t, k]):
                     assets += (u[k] + vuk[k]) * LO[t, k] * stress
                     D += su[k] * HI[t, k] * (2.0 - stress)
-                D += debt[k]
+                D += debt[k] + vdk[k]
             eqv = assets - D
             if eqv > peak:
                 peak = eqv

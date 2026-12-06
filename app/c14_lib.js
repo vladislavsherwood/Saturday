@@ -78,8 +78,8 @@ function pf(pol, o = {}) {
 // ---------- IRR (денежно-взвешенная доходность, годовая) ----------
 function irr(flows, val, tEnd) { // flows — [[t, $ вложено]], val — стоимость в tEnd
   const f = (r) => { const lr = Math.log1p(r); let s = 0; for (const [t, a] of flows) s += a * Math.exp(lr * (tEnd - t) / 365); return s - val; };
-  let lo = -0.99, hi = 50; if (f(lo) < 0) return lo; if (f(hi) > 0) return hi;
-  for (let k = 0; k < 80; k++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; } return (lo + hi) / 2;
+  let lo = -0.99, hi = 50; if (f(lo) > 0) return lo; if (f(hi) < 0) return hi; // f растёт по r
+  for (let k = 0; k < 80; k++) { const m = (lo + hi) / 2; if (f(m) > 0) hi = m; else lo = m; } return (lo + hi) / 2;
 }
 // депозиты на портфеле: сигнал (S) против (U) той же суммы равномерно (= основа, стратегия однородна по деньгам) и (A) той же суммы заранее в резерв
 // по старту: худший из сдвигов 0/1 отдельно для каждого способа; IRR — в том же сдвиге, что худший лог

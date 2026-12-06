@@ -116,7 +116,12 @@ def parse(nm):
     if nm in VARS: return VARS[nm]
     spec, wlv = {}, np.ones(3)
     for part in nm.split("&"):
-        sp, w = VARS[part.strip()]
+        part = part.strip()
+        if part in VARS: sp, w = VARS[part]
+        else:  # «семья +a» с любым a; wk / wkx / wk+wkx — плечо лесенок
+            f_, a_ = part.split(" +"); a_ = float(a_)
+            if f_ in ("wk", "wkx", "wk+wkx"): sp, w = {}, multi([(0, 1.0), (1, 0.75), (2, 0.75)], wlv=[1 + a_ if f_ != "wkx" else 1, 1 + a_ if f_ != "wk" else 1, 1 + a_ if f_ != "wk" else 1])
+            else: sp, w = {f_: a_}, F75
         for k_, v in (sp or {}).items(): spec[k_] = spec.get(k_, 0.0) + v if not isinstance(v, tuple) else v
         wlv = wlv + (w["WLV"] - 1.0)
     return spec, multi([(0, 1.0), (1, 0.75), (2, 0.75)], wlv=list(wlv))
