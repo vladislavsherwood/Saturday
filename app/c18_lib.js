@@ -19,7 +19,7 @@ function tee(name) { const f = LOG + name + '.txt'; fs.writeFileSync(f, ''); con
 const G = P.load();
 const BTC = C.BY.BTC, BI = new Map(); BTC.t.forEach((t, i) => BI.set(t, i));
 const TEND = BTC.t[BTC.n - 1];
-const day = (t) => new Date(t * 864e5).toISOString().slice(0, 10);
+const day = (t) => (isFinite(t) ? new Date(t * 864e5).toISOString().slice(0, 10) : '—');
 const H = [365, 730, 1095], WK = 7, NW = 157; // путь: d = 0, 7, …, 1092
 // ---------- монеты: решения (a по дню данных j), семья правила, базовый прогон (резерв) ----------
 const CI = new WeakMap();
@@ -137,3 +137,9 @@ const sigF = (X, t) => { const j = t - 1 - X.t[0]; return j >= 0 && j < X.n ? in
 // резерв корзины по базовому прогону (старт t0): доля резерва в стоимости и резерв в днях взноса корзины
 function reserve(coins, t, t0 = T('2018-01-01')) { let c = 0, v = 0, u = 0; for (const { X, w } of coins) { const i = t - 1 - X.t[0]; if (i < 0 || i >= X.n) continue; const b = base(X, t0); if (!isFinite(b.cash[i])) continue; c += w * b.cash[i]; v += w * b.val[i]; u += w * UNIT; } return { share: v > 0 ? c / v : NaN, days: u > 0 ? c / u : NaN }; }
 module.exports = { Q, C, P, PF, T, FAM, POL, S, PT, LOG, tee, G, BTC, TEND, day, H, NW, WK, info, base, resp, SETS, USER, alive, event, events, irrOf, irrFlows, summ, line, risk, qq, pct, episodes, bInd, btcDD, btcSma, btcMvrv, fng, sigA, sigF, reserve };
+// все события сетки корзины и режима (кэш в процессе): Map t → событие
+const AEC = new Map();
+function allEv(set, mode = 'res', lag = 0) { const key = set + ':' + mode + ':' + lag; if (AEC.has(key)) return AEC.get(key); const m = new Map(); for (const e of events(SETS[set], () => true, { mode, lag })) m.set(e.t, e); AEC.set(key, m); return m; }
+// отбор событий по условию и окну дат
+const pick = (M, cond, a = -Infinity, b = Infinity) => [...M.values()].filter((e) => e.t >= a && e.t < b && cond(e.t));
+module.exports.allEv = allEv; module.exports.pick = pick;
