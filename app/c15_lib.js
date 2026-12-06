@@ -64,7 +64,8 @@ function shadow(pol, t0, { t1 = TEND, M = 1000, y = 0, tax = 0, lag = 0, key = n
     }
     W[d] = V[0][d] + V[1][d] + V[2][d] + Cc[0][d] + Cc[1][d] + Cc[2][d];
   }
-  const r = { t0, t1, V, C: Cc, W, DEP, taxPaid, nSell, nBuyDays };
+  let liqTax = 0; for (let k = 0; k < 3; k++) if (st[k]) liqTax += Math.max(0, V[k][n - 1] - bas[k] - carry[k]) * 0.25;
+  const r = { t0, t1, V, C: Cc, W, DEP, taxPaid, nSell, nBuyDays, liqTax };
   if (ck) SC.set(ck, r);
   return r;
 }
@@ -75,7 +76,7 @@ const ZERO = (amt) => Math.max(2, 0.001 * amt);
 const NOFEE = () => 0;
 function etf(cfg, t0, { t1 = TEND, M = 1000, y = 0, ter = 0.0025, fee = NOFEE, tdOnly = true, log = null } = {}) {
   const n = t1 - t0 + 1, g = Math.pow(1 + y, 1 / 365), dk = Math.pow(1 - ter, 1 / 365);
-  const u = [0, 0, 0]; let cash = 0, mo = -1, nm = 0, fees = 0, nTr = 0, taxPaid = 0; const bas = [0, 0, 0];
+  const u = [0, 0, 0]; let cash = 0, mo = -1, nm = 0, fees = 0, nTr = 0, taxPaid = 0, carry = 0, nSell = 0, nTlh = 0, liqTax = 0; const bas = [0, 0, 0];
   const W = new Float64Array(n), DEP = new Float64Array(n), ctx = { cfg, u, M };
   const trd = []; // торговые дни месяца (для расписаний)
   for (let t = t0, d = 0; t <= t1; t++, d++) {
@@ -97,15 +98,25 @@ function etf(cfg, t0, { t1 = TEND, M = 1000, y = 0, ter = 0.0025, fee = NOFEE, t
         } else if (amt0 < 0) {
           const amt = Math.min(-amt0, u[k] * P[k]); if (!(amt > 1)) continue;
           const du = amt / P[k], cb = bas[k] * du / u[k]; bas[k] -= cb; u[k] -= du; const f = fee(amt, nm + 1);
-          const gain = amt - f - cb, tx = gain > 0 ? (cfg.tax != null ? cfg.tax : 0.25) * gain : 0;
-          cash += amt - f - tx; fees += f; taxPaid += tx; nm++; nTr++;
+          let gain = amt - f - cb, tx = 0; const tr = cfg.tax != null ? cfg.tax : 0.25;
+          if (gain > 0) { const off = Math.min(carry, gain); carry -= off; tx = tr * (gain - off); } else carry += -gain; // убытки переносятся
+          cash += amt - f - tx; fees += f; taxPaid += tx; nm++; nTr++; nSell++;
           if (log) log.push([day(t), NM[k], -amt]);
         }
       }
     }
+    // сбор налогового убытка (cfg.tlh): позиция в минусе больше tlh — продать и сразу купить ETF другого эмитента (2 сделки), убыток — в перенос
+    if (isTD && cfg.tlh) for (let k = 0; k < 3; k++) {
+      const v = u[k] * P[k]; if (!(v > 0) || nm + 2 > cfg.B - (cfg.tlhKeep || 0)) continue;
+      const un = v - bas[k]; if (un < -cfg.tlh * v) { carry += -un; bas[k] = v; nm += 2; nTr += 2; nTlh++; }
+    }
     W[d] = cash + val();
+    if (d === n - 1) { // налог при продаже всего на конце (для строки «после ликвидации»)
+      let g = 0; for (let k = 0; k < 3; k++) if (u[k] > 0) g += u[k] * P[k] - bas[k];
+      liqTax = Math.max(0, g - carry) * (cfg.tax != null ? cfg.tax : 0.25);
+    }
   }
-  return { t0, t1, W, DEP, fees, nTr, taxPaid, cash, u };
+  return { t0, t1, W, DEP, fees, nTr, nSell, nTlh, taxPaid, cash, u, liqTax };
 }
 // ровный DCA: расписание — дни-номера среди торговых дней месяца (0, 7, 14 …), на каждый — кэш / (оставшиеся даты) поровну на доступные ETF
 function dcaCfg(Bm, dates) {
@@ -164,7 +175,9 @@ function res(r, tEnd) { // итог на день tEnd: стоимость, вл
   fl.push([dEnd, r.W[dEnd]]);
   let nav = 1, pk = 1, mdd = 0;
   for (let d = 1; d <= dEnd; d++) { const prev = r.W[d - 1]; if (prev > 0) { nav *= (r.W[d] - r.DEP[d]) / prev; pk = Math.max(pk, nav); mdd = Math.min(mdd, nav / pk - 1); } }
-  return { val: r.W[dEnd], inv, irr: irr(fl), mdd };
+  const out = { val: r.W[dEnd], inv, irr: irr(fl), mdd };
+  if (dEnd === r.W.length - 1 && r.liqTax != null) { const v2 = r.W[dEnd] - r.liqTax, fl2 = fl.slice(0, -1).concat([[dEnd, v2]]); out.valL = v2; out.irrL = irr(fl2); }
+  return out;
 }
 const q = (a, p) => { const s = [...a].filter(Number.isFinite).sort((x, y) => x - y); if (!s.length) return NaN; const i = (s.length - 1) * p, lo = Math.floor(i); return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo); };
 const pct = (x, n = 1) => (x * 100).toFixed(n);
@@ -174,7 +187,7 @@ const ADDY = (t, yrs) => { const d = new Date(t * 864e5); return Math.round(Date
 function evalRun(run) {
   const out = [];
   for (const t0 of STARTS) {
-    const r = run(t0), e = { t0, end: res(r, TEND) };
+    const r = run(t0), e = { t0, end: res(r, TEND), nTr: r.nTr, nSell: r.nSell, nTlh: r.nTlh, tax: r.taxPaid, mon: (TEND - t0) / 30.44 };
     if (t0 <= T('2021-12-01')) e.h1 = res(r, H1END);
     for (const yy of [3, 5]) { const te = ADDY(t0, yy); if (te <= TEND) e['y' + yy] = res(r, te); }
     out.push(e);
@@ -194,8 +207,12 @@ const sgn = (x, n = 2) => (x >= 0 ? '+' : '') + (x * 100).toFixed(n);
 function line(nm, E, R, o = {}) {
   const a = summ(E, R, 'end', 'all'), h = summ(E, R, 'h1', 'tune'), ts = summ(E, R, 'end', 'test'), y5 = summ(E, R, 'y5', 'all');
   const s = `${nm.padEnd(o.w || 30)} IRR мед ${pct(a.irrMed)}% p10 ${pct(a.irrP10)}% | к эт.: ΔIRR мед ${sgn(a.dImed)} p10 ${sgn(a.dIp10)} мин ${sgn(a.dImin)} п.п.; Δлог мед ${sgn(a.dLmed, 1)}% p10 ${sgn(a.dLp10, 1)}% лучше ${pct(a.better, 0)}% | итог×вл мед ${a.multMed.toFixed(2)} p10 ${a.multP10.toFixed(2)} | просадка мед ${pct(a.mddMed, 0)}% худш ${pct(a.mddMin, 0)}% || подбор ΔIRR мед ${sgn(h.dImed)} p10 ${sgn(h.dIp10)} | проверка ΔIRR мед ${sgn(ts.dImed)} p10 ${sgn(ts.dIp10)} лучше ${pct(ts.better, 0)}% | 5 лет ΔIRR мед ${sgn(y5.dImed)}`;
-  if (!o.quiet) console.log(s);
-  return { a, h, ts, y5, s };
+  const st = E.filter((e) => e.nTr != null); let s2 = s;
+  if (o.liq && E[0].end.irrL != null) { const iL = E.map((e) => e.end.irrL), dIL = E.map((e, i) => e.end.irrL - R[i].end.irr), dLL = E.map((e, i) => Math.log(e.end.valL / R[i].end.val));
+    s2 += ` | ПОСЛЕ ЛИКВИДАЦИИ IRR мед ${pct(q(iL, 0.5))}% p10 ${pct(q(iL, 0.1))}% ΔIRR мед ${sgn(q(dIL, 0.5))} p10 ${sgn(q(dIL, 0.1))} Δлог мед ${sgn(q(dLL, 0.5), 1)}%`; }
+  if (st.length) { const tr = q(st.map((e) => e.nTr / e.mon), 0.5), sl = q(st.map((e) => (e.nSell || 0) / e.mon * 12), 0.5), tx = q(st.map((e) => e.tax / e.end.inv), 0.5); s2 += ` | сделок/мес ${tr.toFixed(1)} продаж/год ${sl.toFixed(1)} налог/вложено ${pct(tx, 0)}%`; }
+  if (!o.quiet) console.log(s2);
+  return { a, h, ts, y5, s: s2 };
 }
 Object.assign(module.exports, { evalRun, summ, line, sgn, ADDY });
 /* продажи combo8 по группам: страх (11, 12), вершины (15, 16), прочие (14, 18–22). sellMod(pol, { fear, top, other }) — множитель доли продажи группы (0 — выключить) */
