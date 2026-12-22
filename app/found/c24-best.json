@@ -1,0 +1,95 @@
+{
+ "name": "c24: уточнение сигналов combo8 + F75p и счёта «запах дна»",
+ "date": "2026-12-22",
+ "data_to": "2026-12-21",
+ "journal": "app/research/c24_journal.md",
+ "status": "доход не улучшен; упрощение У1 проходит критерий упрощения (решение за пользователем); новый счёт дна по критерию не принят, условие MVRV < 1 — только подсказка",
+ "strategy": {
+  "income_improvement": null,
+  "simplification": {
+   "id": "У1",
+   "rules_before": 169,
+   "rules_after": 157,
+   "remove": [
+    "паника + страх + вынос OI + сильная (3)",
+    "паника + страх + вынос OI (4)",
+    "паника + страх (5)"
+   ],
+   "change": "паника (8): 10% → 14%",
+   "portfolio_median_delta_log": 0.0,
+   "portfolio_p10_delta_log": 0.002,
+   "income_delta_log": 0.092,
+   "new100_delta_log": 0.013,
+   "h2_delta_log": -0.016,
+   "strict": true,
+   "margin145_liquidations": 0,
+   "margin145_P9_pct": [
+    3437,
+    3314
+   ],
+   "margin145_M_pct": [
+    10107,
+    9811
+   ],
+   "perps_pct": [
+    898,
+    879
+   ],
+   "by_lag_median": {
+    "0": [
+     2.375,
+     2.398
+    ],
+    "1": [
+     2.393,
+     2.375
+    ]
+   }
+  },
+  "exact_duplicate_on_spot": "паника + страх (5) = паника (8); на марже не дубль (P9 −7%)"
+ },
+ "bottom_score": {
+  "accepted": false,
+  "original": {
+   "caught": "4/5",
+   "false_episodes": "4/13"
+  },
+  "with_mvrv_below_1": {
+   "caught": "4/5",
+   "false_episodes": "0/5",
+   "chosen_after_seeing_all_drops": true,
+   "nested_caught": "3/5",
+   "fails": "без одного признака; порог 0,9"
+  },
+  "with_btc_vs_nasdaq10_low10pct": {
+   "caught": "4/5",
+   "false_episodes": "0/5",
+   "nested": "4/5, ложных 0/5",
+   "placebo_pct": 1,
+   "fails": "порог 5% — поймано 3/5"
+  },
+  "now": {
+   "score": "8/11",
+   "mvrv": 0.93,
+   "mvrv1_price": 48362,
+   "mvrv_condition": true,
+   "nasdaq_condition": false,
+   "missing": [
+    "ставка США 2 г ниже, чем 60 дн назад",
+    "альты выбиты",
+    "плечо вымыто"
+   ],
+   "further_drop_past_days_pct": {
+    "median": 6,
+    "p90": 18,
+    "worst": 26
+   }
+  }
+ },
+ "variants": {
+  "strategy_stand": 289,
+  "event_checks": 12600,
+  "bottom_score": 90600,
+  "placebo_searches": 200
+ }
+}

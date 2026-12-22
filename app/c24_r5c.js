@@ -1,0 +1,5 @@
+/* c24 круг 5c: У1 и счётчик «согласия» (≥ 3 выполненных из 9 правил покупки → ×1,5): если считать только по оставшимся 6 правилам. */
+const Q = require('./c24_lib.js'), { PTS } = require('./c24_r5.js'), { S0, K } = Q; const U = PTS['У1 паника из 3, слабая 14%'];
+const W = new WeakMap(), nb = (X) => { let a = W.get(X); if (!a) { const R = [0, 1, 2, 6, 7, 8].map((k) => S0.rules[k].conds); a = Float64Array.from(X.t, (_, j) => R.reduce((s, cs) => s + (cs.every((c) => X.ind[c.ind] && (c.op === '<' ? X.ind[c.ind][j] < c.v : X.ind[c.ind][j] > c.v)) ? 1 : 0), 0)); W.set(X, a); } return a; };
+const A0 = Q.actOf(['ux']); const mk = (th) => ({ ...U, act: (a, c) => { const b = A0(c); return c.r.f === 'buy' && b > 1 && nb(c.X)[c.j] > th && c.X.ind.meme[c.j] < 0.5 ? K.buy(b, 1.5) : c.r.f === 'buy' ? b : a; } });
+Q.run('r5c', [{ nm: 'У1', o: U }, { nm: 'У1, счётчик по 6 правилам ≥ 3', o: mk(2.5) }, { nm: 'У1, счётчик по 6 правилам ≥ 2', o: mk(1.5) }, { nm: 'У1 без счётчика', o: { ...U, off: ['ux'] } }]);
