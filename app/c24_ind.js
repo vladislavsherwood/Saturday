@@ -1,0 +1,4 @@
+/* c24: 210 рядов c23 на дне монеты X (по дате; строка дня j известна к концу дня j): p(X, имя) — перцентиль по прошлому 0…1, x(X, имя) — само значение. Данные — scratchpad/c24/pct.json (c24_r4.py). */
+const fs = require('fs'); const Q = require('./c24_lib.js'); let J = null; const W = new WeakMap();
+function get(X, k, w) { if (!J) J = JSON.parse(fs.readFileSync(Q.D + 'pct.json', 'utf8')); let m = W.get(X); if (!m) W.set(X, (m = {})); const id = w + k; if (!m[id]) { const a = J[w][k]; if (!a) throw new Error('нет ряда ' + k); m[id] = Float64Array.from(X.t, (t) => { const v = a[Math.round(t) - J.t0]; return v == null ? NaN : v; }); } return m[id]; }
+module.exports = { p: (X, k) => get(X, k, 'p'), x: (X, k) => get(X, k, 'x'), names: () => { get(Q.C.BY.BTC, 'mvrv', 'x'); return Object.keys(J.x); } };

@@ -1,0 +1,7 @@
+/* c24: выгрузка покупок (все монеты стенда + портфель) для отбора признаков-подтверждений → scratchpad/c24/buys.json: [группа, монета, правило, день решения, вес, доход до продажи, ход 90 дн, «рано»] */
+const Q = require('./c24_lib.js'), { S0, F75p, PF, C } = Q, A = require('./c24_port.js'), fs = require('fs'); const out = [];
+const key = new Map(S0.rules.map((r, k) => [r, k])); const GR = [['sel', Q.L.G.sel], ['ex', Q.L.G.ex], ['rnd', Q.L.G.rnd], ['n100', Q.L.G.n100], ['user', PF.USER.map((u) => u.X)]];
+for (const [g, xs] of GR) for (const X of xs) { const m = A.mk(X, S0, 0, 0, F75p); m.ev = []; const E = []; while (true) { const n0 = m.ev.length, v = m.val; if (!m.step(10)) break; for (let k = n0; k < m.ev.length; k++) { const [i, kind, r, amt, px] = m.ev[k]; E.push([i, kind, kind === 2 ? 99 : key.has(r) ? key.get(r) : -1, amt, px, Math.min(1, amt / (v + 10))]); } }
+  const sl = E.filter((e) => e[1] < 0 && e[5] > 0.01); for (const e of E) if (e[1] > 0) { const i = e[0], s = sl.find((x) => x[0] > i); let r; if (s) { let a = 0, b = 0; for (const x of sl) if (x[0] >= s[0] && x[0] <= s[0] + 30) { a += x[3]; b += x[3] / x[4]; } r = Math.log(a / b / e[4]); } else r = Math.log(X.c[X.n - 1] / e[4]);
+    out.push([g, X.name, e[2], X.t[i - 1], +e[5].toFixed(4), +r.toFixed(4), +Math.log(X.c[Math.min(X.n - 1, i + 90)] / e[4]).toFixed(4)]); } }
+fs.writeFileSync(Q.D + 'buys.json', JSON.stringify(out)); console.log(out.length);

@@ -1,0 +1,18 @@
+/* c24 круг 4: замена слабых покупок — условие-подтверждение (без него доля × m), и перестановка приоритета. Только подбор (Σ). */
+const Q = require('./c24_lib.js'), I = require('./c24_ind.js'); const L = []; const add = (nm, o) => L.push({ nm, o, m: 'tune' }); module.exports = { gate };
+// gate(ids, f(X, j) → «плохой день», m): покупка правил ids в плохой день × m
+function gate(ids, f, m) { return (a, c) => (a > 1 && ids.includes(c.r.id) && f(c.X, c.j) ? 1 + (a - 1) * m : a); }
+if (require.main === module) {
+const x = (k, op, v) => (X, j) => (op === '<' ? I.x(X, k)[j] < v : I.x(X, k)[j] > v), p = (k, op, v) => (X, j) => (op === '<' ? I.p(X, k)[j] < v : I.p(X, k)[j] > v);
+const REV = [['BTC за 90 дн < 0', x('btc_ret90', '<', 0)], ['BTC за 90 дн < −10%', x('btc_ret90', '<', -0.1)], ['BTC за 90 дн < −20%', x('btc_ret90', '<', -0.22)], ['BTC < SMA200', x('btc_sma200', '<', 1)], ['BTC < 0,9 SMA200', x('btc_sma200', '<', 0.9)], ['BTC/золото 90 дн низ', p('btc_gold90', '<', 1 / 3)], ['убытки свежие', p('rloss_peak180', '>', 2 / 3)], ['NFCI ужесточение', p('nfci_d60', '>', 2 / 3)], ['быстрое падение', p('ath_speed', '>', 0.5)], ['30–365 дн от макс. и < SMA200', (X, j) => I.x(X, 'days_since_ath')[j] > 30 && I.x(X, 'days_since_ath')[j] < 365 && I.x(X, 'btc_sma200')[j] < 1], ['дорого к 200 нед > 1,5 и < SMA200', (X, j) => I.x(X, 'btc_sma200w')[j] > 1.5 && I.x(X, 'btc_sma200')[j] < 1]];
+for (const [n, f] of REV) for (const m of [0, 0.5]) add(`разворот: ${n} → ×${m}`, { act: gate([13], f, m) });
+const LQ = [['MVRV верх трети', p('mvrv', '>', 2 / 3)], ['минимум года давно', p('since_low365', '>', 0.5)], ['BTC > SMA200', x('btc_sma200', '>', 1)], ['доля BTC 30 дн низ', p('btcd30', '<', 1 / 3)]]; for (const [n, f] of LQ) for (const m of [0, 0.5]) add(`обвал: ${n} → ×${m}`, { act: gate([1], f, m) });
+const OI = [['ширина SMA200 > ½', p('br_sma200', '>', 0.5)], ['приток капитала > ½', p('rcap30', '>', 0.5)], ['фандинг 30 > ½', p('fund30', '>', 0.5)], ['доллар низ', p('dxy_pct2y', '<', 1 / 3)]]; for (const [n, f] of OI) for (const m of [0, 0.5]) add(`вынос OI: ${n} → ×${m}`, { act: gate([2], f, m) });
+const WK = [['ETH убытки не иссякли', p('rloss_exh_eth', '<', 1 / 3)], ['новые минимумы не иссякли', p('newlows_exh', '<', 1 / 3)], ['ширина SMA50 верх', p('br_sma50', '>', 2 / 3)], ['альты/BTC 90 верх', p('alt_btc90', '>', 2 / 3)]];
+for (const [n, f] of WK) for (const m of [0, 0.5]) add(`фитили: ${n} → ×${m}`, { pol: (pol, inW) => ({ ...pol, wick: { ...pol.wick, mult: (X, j) => (!inW(X, j) && f(X, j) ? m : 1) }, wickX: pol.wickX.map((w) => ({ ...w, mult: (X, j) => (!inW(X, j) && f(X, j) ? m : 1) })) }) });
+const F0 = [['доля BTC растёт', p('btcd30', '>', 2 / 3)], ['альты/BTC падают', p('alt_btc30', '<', 1 / 3)], ['страх недавний', p('fear20_90', '<', 2 / 3)]]; for (const [n, f] of F0) add(`страх<10: ${n} → ×0`, { act: gate([0], f, 0) });
+// приоритет: порядок правил
+const ord = (f) => (rs) => { const k = rs.map((r) => r.id), o = f(k); return o.map((i) => rs.find((r) => r.id === i)); }, mv = (id, to) => (k) => { const a = k.filter((y) => y !== id); a.splice(to < 0 ? a.length : a.indexOf(to), 0, id); return a; };
+for (const [n, f] of [['6 (сильная паника) первой', mv(6, 0)], ['3 первой', mv(3, 0)], ['3 и 6 первыми', (k) => mv(3, 6)(mv(6, 0)(k))], ['4 после 7', mv(4, 8)], ['разворот перед охраной 9', mv(13, 9)], ['разворот перед страхом', mv(13, 11)], ['вершина перед страхом', mv(16, 11)], ['тихая вершина перед страхом', mv(15, 11)], ['возврат перед страхом', mv(17, 11)], ['эйфория перед фандингом', mv(22, 14)], ['удержание 10 первым', mv(10, 0)], ['страх<10 после паники', mv(0, 9)], ['обвал после паники', mv(1, 9)], ['вынос OI после паники', mv(2, 9)]]) add(`порядок: ${n}`, { edit: ord(f) });
+Q.run('r4', L);
+}

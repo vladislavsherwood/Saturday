@@ -1,0 +1,3 @@
+/* c24 круг 0: проверка — V({}) = база, окно на всё время = база, c24_port = c22_port. */
+const Q = require('./c24_lib.js'); (async () => { await Q.run('r0', [{ nm: 'V({})', o: {} }, { nm: 'удалено всё, окно = всё время', o: { drop: [0, 1, 2, 3, 13], off: ['k1', 'ux'], win: ['2000-01-01', '2030-01-01'] } }, { nm: 'без «страх<10»', o: { drop: [0] } }, { nm: 'без k1', o: { off: ['k1'] } }]);
+  const A = require('./c24_port.js'), Z = require('./c22_port.js'); let m = 0; for (const t of Q.PF.SF.slice(0, 40)) { const a = A.port(Q.PF.USER, Q.S0, Q.F75p, { t0: t }).val, b = Z.port(Q.PF.USER, Q.S0, Q.F75p, { t0: t }).val; m = Math.max(m, Math.abs(a / b - 1)); } console.log('c24_port к c22_port', m); })();
