@@ -5,7 +5,7 @@
      pday — день эпизода (0 — не паника), pdrop — падение монеты от закрытия первого дня эпизода, %, bdrop — то же у BTC,
      pmin — рост монеты от минимума эпизода, %, pupk — usdt к максимуму usdt в эпизоде, pend — эпизод закончился (GAP дней без паники).
    Использование: const P = require('./panicx_sim.js'); P.report(имя, S, pol) */
-const Z = require('./combo2_sim.js'), C3 = require('./combo3_sim.js');
+const Z = require('./combo2_sim.js'), C3 = require('./combo3_sim.js'); const EXT = require('./c22_ext.js');
 const FEE = 0.001, UNIT = 10, H = 120, GAP = 10;
 const base = C3.make({ simp: 1, t2: 1, t3: 1 });
 const isP = (r) => r.act > 1.0001 && r.conds.some((c) => c.ind === 'usdt');
@@ -100,6 +100,7 @@ function edge(X, S, lag, part = 'full', rec = false, pol = null) {
     }
   };
   /* c11: дополнительные ловушки pol.wickX = [w, …] (каждая со своим окном/фазой/опорной ценой; только size 'place', once, без exit/first; исполняются после основной) */
+  const ext = EXT.mkExt(X, pol); // c22: необязательные механизмы (c22_ext.js)
   const WX = pol && pol.wickX ? pol.wickX.map((w2) => ({ w: w2, s: { jj: NaN, done: null, ref: 0, lv: null, amt: null, mu: 1 } })) : null;
   const wickX = (i, j, before) => { for (const { w: w2, s } of WX) {
     if (!(j >= 0 && I.age[j] > (w2.age || 60) && (!w2.day || w2.day(X, i)))) continue;
@@ -160,7 +161,7 @@ function edge(X, S, lag, part = 'full', rec = false, pol = null) {
     }
     if (wk && w.first) wickStep(i, j, before);
     if (q >= 0 && R[q].r.sellU) { const amt = Math.min(units * p, R[q].r.sellU * UNIT); if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); if (rec) tr.push({ i, s: -1, amt, p, q }); } } // dms: продать на сумму sellU взносов (взнос дня уходит в резерв)
-    else if (a < 0) { if (G && G.sellClear) gq.q = 0; const amt = -a * units * p; if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); if (wk) for (const L of wk.lots) L.u *= 1 + a; if (rec) tr.push({ i, s: -1, amt, p, q }); } }
+    else if (a < 0) { if (G && G.sellClear) gq.q = 0; const a2 = ext ? ext.sellA(i, j, q >= 0 ? R[q].r : null, a, units) : a; const amt = -a2 * units * p; if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); if (ext) ext.sold(i, j, q >= 0 ? R[q].r : null, amt * (1 - FEE), amt / p); if (wk) for (const L of wk.lots) L.u *= 1 + a2; if (rec) tr.push({ i, s: -1, amt, p, q }); } }
     else if (a > 0) {
       let want, pan = false, rel = 0, oth = false, relO = 0;
       if (pol && pol.buy && q >= 0 && R[q].p) { const share = a - 1, fr = Math.min(share, Math.max(0, pol.buy({ X, j, share, before, st }))); want = UNIT + fr * before; st.owed = Math.min(before + UNIT - want, st.owed + (share - fr) * before); pan = true; }
@@ -185,6 +186,7 @@ function edge(X, S, lag, part = 'full', rec = false, pol = null) {
     // (wk: код вынесен в wickStep выше; без новых полей считает ровно как раньше)
     if (wk && !w.first) wickStep(i, j, before);
     if (WX) wickX(i, j, before);
+    if (ext) { const e_ = ext.day(i, j, a, p, cash, st.owed || 0); if (e_) { cash -= e_.spend; units += e_.units; if (rec) tr.push({ i, s: 1, amt: e_.spend, p, q, bb: 1 }); } } // c22
     if (wks) wickSell(i, j, a); // wk, круг 6: фитильная продажа (после сделки правила и фитильной покупки)
     if (hvA && j >= 0 && !(a > 1)) { // hv2: отложенная добавка продажи (после сделки правила и фитилей)
       const f = Math.min(1, hvA({ X, i, j, a, q, r: q >= 0 ? R[q].r : null, p, units, cash, s: hvs }) || 0);

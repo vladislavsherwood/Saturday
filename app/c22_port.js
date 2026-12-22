@@ -4,7 +4,7 @@
    mk(X, S, lag, i0, pol) → { step(unit) — день i (взнос unit, сделки) → true, пока есть дни; peek() → { q, a } завтрашнего решения;
                              cash/units — геттеры/сеттеры; sold/spent — продано/потрачено из резерва за последний день, $ }. */
 const PX = require('./panicx_sim.js'); // (в c11 подменён на c11_px.js через c11_lib)
-const FEE = 0.001;
+const FEE = 0.001; const EXT = require('./c22_ext.js');
 const compile = (X, rules) => rules.filter((r) => r.conds.every((cd) => X.ind[cd.ind])).map((r) => ({ act: r.act, p: PX.isP(r), cs: r.conds.map((cd) => [X.ind[cd.ind], cd.op === '<', cd.v]), r }));
 function decide(R, j) { for (let q = 0; q < R.length; q++) { const cs = R[q].cs; let ok = true; for (let k = 0; k < cs.length; k++) { const v = cs[k][0][j]; if (!(cs[k][1] ? v < cs[k][2] : v > cs[k][2])) { ok = false; break; } } if (ok) return q; } return -1; }
 const DCW = new WeakMap();
@@ -49,6 +49,7 @@ function mk(X, S, lag, i0, pol, b = X.n) {
     }
   };
   /* c11: дополнительные ловушки pol.wickX = [w, …] (каждая со своим окном/фазой/опорной ценой; только size 'place', once, без exit/first; исполняются после основной) */
+  const ext = EXT.mkExt(X, pol); // c22: необязательные механизмы (c22_ext.js)
   const WX = pol && pol.wickX ? pol.wickX.map((w2) => ({ w: w2, s: { jj: NaN, done: null, ref: 0, lv: null, amt: null, mu: 1 } })) : null;
   const wickX = (i, j, before) => { for (const { w: w2, s } of WX) {
     if (!(j >= 0 && I.age[j] > (w2.age || 60) && (!w2.day || w2.day(X, i)))) continue;
@@ -75,7 +76,7 @@ function mk(X, S, lag, i0, pol, b = X.n) {
     }
     if (wk && w.first) wickStep(i, j, before);
     if (q >= 0 && R[q].r.sellU) { const amt = Math.min(units * p, R[q].r.sellU * UNIT); if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); o.sold += amt * (1 - FEE); } }
-    else if (a < 0) { const amt = -a * units * p; if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); o.sold += amt * (1 - FEE); if (wk) for (const L of wk.lots) L.u *= 1 + a; } }
+    else if (a < 0) { const a2 = ext ? ext.sellA(i, j, q >= 0 ? R[q].r : null, a, units) : a; const amt = -a2 * units * p; if (amt > 0) { units -= amt / p; cash += amt * (1 - FEE); o.sold += amt * (1 - FEE); if (ext) ext.sold(i, j, q >= 0 ? R[q].r : null, amt * (1 - FEE), amt / p); if (wk) for (const L of wk.lots) L.u *= 1 + a2; } }
     else if (a > 0) {
       let want, pan = false, rel = 0, relO = 0;
       if (pol && pol.buy && q >= 0 && R[q].p) { const share = a - 1, fr = Math.min(share, Math.max(0, pol.buy({ X, j, share, before, st }))); want = UNIT + fr * before; st.owed = Math.min(before + UNIT - want, st.owed + (share - fr) * before); pan = true; }
@@ -89,6 +90,7 @@ function mk(X, S, lag, i0, pol, b = X.n) {
     }
     if (wk && !w.first) wickStep(i, j, before);
     if (WX) wickX(i, j, before);
+    if (ext) { const e_ = ext.day(i, j, a, p, cash, st.owed || 0); if (e_) { cash -= e_.spend; units += e_.units; o.spent += e_.spend; } } // c22
     if (pol && j >= 0 && I.pend[j]) st.owed = 0;
     if (pol && pol.expireO && j >= 0 && st.oo > 0 && pol.expireO({ X, j, st })) st.oo = 0;
     i++; return true;
