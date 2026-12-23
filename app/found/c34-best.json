@@ -1,0 +1,115 @@
+{
+ "name": "c34-best",
+ "date": "2026-12-23",
+ "data_to": "2026-12-21",
+ "margin_data_to": "2026-11-13",
+ "strategy_changed": false,
+ "accepted_set": "А+Б+В1",
+ "dropped": [
+  "В2"
+ ],
+ "draft": "app/found/combo9-draft.json",
+ "results": {
+  "base": "combo8 + F75p",
+  "user_portfolio_no_margin": {
+   "median_log": [
+    2.375,
+    2.601
+   ],
+   "p10_log": [
+    0.5212,
+    0.5237
+   ],
+   "median_x": [
+    10.75,
+    13.48
+   ],
+   "better_worse": [
+    82,
+    20
+   ],
+   "max_drawdown": [
+    0.512,
+    0.5
+   ],
+   "one_day_later": 0.251,
+   "min_without_coin": [
+    "SOL",
+    0.08
+   ],
+   "min_without_episode": [
+    2026,
+    0.19
+   ],
+   "starts_since_2022": 0.044,
+   "starts_2023": -0.16
+  },
+  "fair_universe_400": {
+   "d_median_log": 0.059,
+   "better_worse": [
+    350,
+    50
+   ],
+   "d_p10": 0.005,
+   "starts_since_2022": 0.016,
+   "cap_only": {
+    "d_median_log": 0.092,
+    "better_worse": [
+     332,
+     68
+    ]
+   }
+  },
+  "margin_x1.45": {
+   "liquidations": 0,
+   "buffer": [
+    1.687,
+    1.729
+   ],
+   "buffer_stress30": [
+    1.159,
+    1.183
+   ],
+   "d_median_log_shift_-1_0_1": {
+    "P9": [
+     0.232,
+     0.259,
+     0.272
+    ],
+    "B": [
+     0.126,
+     0.162,
+     0.19
+    ],
+    "M": [
+     -0.079,
+     -0.144,
+     -0.121
+    ],
+    "P2+BTC": [
+     0.028,
+     0.041,
+     0.048
+    ],
+    "P3+BTC": [
+     -0.304,
+     -0.399,
+     -0.277
+    ]
+   },
+   "portfolios_not_worse": "3 из 5 — ровно граница правила"
+  },
+  "costs": {
+   "fee_0.3%": 0.22,
+   "tax_25%_assumption": 0.184
+  }
+ },
+ "proven": [
+  "А — потолок 20%"
+ ],
+ "on_trust": [
+  "Б — направление паники",
+  "В1 — страх < 40 ×2 при низком OI/оборот"
+ ],
+ "journal": "app/research/c34_journal.md"
+}

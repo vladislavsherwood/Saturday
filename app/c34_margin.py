@@ -92,3 +92,8 @@ if MODE == "shock":   # одна (главная) монета −90% за де�
                 ST["rec"] = np.full((len(IDX), 5), np.nan); sim(P, A, G, P.W * 0.2, L_, s, 1.0, k, 0.11 / 365, np.ones(len(P.B.coins)), WK.wage(P), W75); r = ST["rec"]; ST["rec"] = None
                 live = np.isfinite(P.B.C).sum(axis=1); m = (np.arange(len(IDX)) >= s + 180) & (live >= 5) & np.isfinite(r[:, 0]); r = r[m]; hit = 0.9 * r[:, 0] * r[:, 1]; eq = r[:, 1] + r[:, 2] - r[:, 3]; los += list(hit / eq); lq += list((r[:, 3] > 0) & ((r[:, 1] + r[:, 2] - hit) <= 1.1 * r[:, 3])); tp += list(r[:, 0])
             lg(f"{nm:12s} {pn:7s} доля главной монеты в монетах: середина {np.median(tp):.0%}, макс {max(tp):.0%} | потеря капитала при −90%: середина {np.median(los):.0%}, худшие 5% дней {np.quantile(los, .95):.0%}, макс {max(los):.0%} | дней, когда это ликвидация: {np.mean(lq):.1%}")
+if MODE == "perp":   # откуда у перпов такая прибавка: плечо 1 и по монетам; без потолка / с потолком
+    WK.sim = sim; lg = Lg("m_perp"); PP = perp()
+    for nm in ("база", "А", "А+Б+В1"):
+        for ln, LV_ in (("×1,45", LEV), ("без плеча", [1.0] * 8)):
+            setv(nm); o = WK.runs(PP, SCH, LV_, W75, perps=True); lg(f"{nm} {ln}: медиана " + "/".join(f"{o[l]['med']:.0f}%" for l in (-1, 0, 1)), "худший " + "/".join(f"{o[l]['worst']:.0f}%" for l in (-1, 0, 1)), "запас " + "/".join(f"{o[l]['lvl']:.2f}" for l in (-1, 0, 1)))
