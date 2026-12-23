@@ -1,0 +1,3 @@
+/* c25 круг 17: размер «выноса OI» в ядре (в подборе раньше были только ×0,5 и ×1,5) — только подбор. */
+const Q = require('./c25_lib.js'), { make, E } = require('./c25_r16.js'); const L = []; for (const m of [0, .1, .25, .35, .5, .75]) for (const m3 of [1.5, 2, 2.5]) L.push({ nm: `Я вынос ×${m}, страх ×${m3}`, o: make({ m2: m, m7: m, m3 }), m: 'cut' }); for (const m of [0, .25, .5]) L.push({ nm: `П11 вынос ×${m}`, o: make({ m2: m, m7: m, ids: E }), m: 'cut' });
+for (const m of [0, .25]) { L.push({ nm: `Я вынос: только свой OI ×${m}`, o: make({ m2: m, m7: 1 }), m: 'cut' }); L.push({ nm: `Я вынос: только рынок ×${m}`, o: make({ m2: 1, m7: m }), m: 'cut' }); } Q.run('r17', L);

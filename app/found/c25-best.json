@@ -1,0 +1,69 @@
+{
+ "name": "c25-best",
+ "date": "2026-12-23",
+ "data_to": "2026-12-21",
+ "accepted": false,
+ "decision": "combo8 + F75p без изменений",
+ "rounds": 19,
+ "variants_tuning": 2020,
+ "base": {
+  "portfolio_median_log": 2.375,
+  "p10_log": 0.521
+ },
+ "closest": {
+  "name": "П14",
+  "accepted": false,
+  "rules": [
+   "продажи «страх < 40» ×2, когда OI/оборот монеты в нижних 20% своего года",
+   "«вынос OI −28%» не покупает из резерва, когда среднее по монетам изменение OI за 7 дн в нижних 20% своего года"
+  ],
+  "income": 0.115,
+  "strict": true,
+  "n100": 0.027,
+  "h2": 0.028,
+  "portfolio_median": 0.034,
+  "p10": 0.0,
+  "starts_better_worse": [
+   93,
+   9
+  ],
+  "by_start_thirds": [
+   0.204,
+   0.034,
+   0.0
+  ],
+  "day_later": 0.021,
+  "margin145": {
+   "liquidations": 0,
+   "reserve": 1.72,
+   "reserve_base": 1.69,
+   "median_dlog_lag0": {
+    "P9": 0.015,
+    "B": -0.017,
+    "M": -0.059,
+    "P2+BTC": -0.033,
+    "P3+BTC": -0.073
+   }
+  },
+  "placebo": {
+   "runs": 40,
+   "not_worse_tuning_T": 13,
+   "not_worse_portfolio": 7,
+   "needed_max": 2
+  },
+  "why_rejected": "плацебо не пройдено; точка доведена после просмотра проверки; на марже хуже в 4 из 5 портфелей"
+ },
+ "sources": {
+  "equities_1926": "ширина обвала подтверждена на 1970–2026, на монеты не перенеслась",
+  "leverage": "не прошло плацебо",
+  "order_book": "не говорит ничего полезного для правил",
+  "liquidations": "смыв лонгов как покупка: портфель −0.223, отклонено"
+ },
+ "now": {
+  "fng": 14,
+  "crash_breadth": 0.91,
+  "share_coins_oi_down25": 0.19,
+  "btc_oi_30d_pct": 27.3,
+  "p14_changes_today": false
+ }
+}

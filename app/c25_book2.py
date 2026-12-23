@@ -13,7 +13,7 @@ ks = list(next(iter(F.values())).columns); print("\nранговая связь 
 for k in ks:
     for h in (30, 90):
         o = [];
-        for y in (2023, 2024, 2025, 2026): x = [F[n][k][F[n].index.year == y].corr(R[n][h][F[n].index.year == y], method="spearman") for n in F]; o.append(f"{y}: {np.nanmean(x):+.2f}")
-        a = [F[n][k].corr(R[n][h], method="spearman") for n in F]; print(f"{k:34s} {h:3d} дн всё {np.nanmean(a):+.2f} (+ у {np.sum(np.array(a) > 0)}/{len(a)}) | " + " ".join(o))
+        for y in (2023, 2024, 2025, 2026): x = [F[n][k][F[n].index.year == y].rank().corr(R[n][h][F[n].index.year == y].rank()) for n in F]; o.append(f"{y}: {np.nanmean(x):+.2f}")
+        a = [F[n][k].rank().corr(R[n][h].rank()) for n in F]; print(f"{k:34s} {h:3d} дн всё {np.nanmean(a):+.2f} (+ у {np.sum(np.array(a) > 0)}/{len(a)}) | " + " ".join(o))
 print("\nместо признака в своём прошлом году (среднее по монетам):")
 for d in ("2023-09-11", "2024-08-05", "2025-04-08", "2025-10-11", "2026-02-10", "2026-06-10", "2026-12-05", "2026-12-21"): print(d, {k: round(float(np.nanmean([F[n][k].get(pd.Timestamp(d), np.nan) for n in F])), 2) for k in ks})
