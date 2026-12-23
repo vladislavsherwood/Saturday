@@ -10,6 +10,7 @@ import pandas as pd
 
 CACHE = os.environ.get("DCA_CACHE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache"))
 UA = {"User-Agent": "Mozilla/5.0"}
+NEXT = os.environ.get("DCA_NEXT") == "1"   # исправленный сбор данных и combo8 с потолком; без переменной всё как раньше
 
 
 def _get(url, timeout=30):
@@ -189,7 +190,10 @@ def dominances():
                 t1 = int(datetime(year + 1, 1, 1, tzinfo=timezone.utc).timestamp())
                 u = _get(f"{base}/cryptocurrency/historical?id={cid}&convertId=2781&timeStart={t0}&timeEnd={t1}&interval=1d",
                          timeout=60)
-                for q in (u.get("data") or {}).get("quotes") or []:
+                qs = (u.get("data") or {}).get("quotes") or []
+                if NEXT and not qs and year >= 2018 and t0 < time.time() - 5 * 86400:   # пустой ответ — сбой источника, а не «доля 0»: берём прежний кэш
+                    raise OSError(f"CoinMarketCap: нет капитализации {name} за {year}")
+                for q in qs:
                     caps[name][q["timeOpen"][:10]] = q["quote"]["marketCap"]
                 time.sleep(0.25)
         days = sorted(k for k in total if total[k] and k in caps["btc"])
@@ -200,6 +204,10 @@ def dominances():
     d = _cached("dominances_v3.json", 12 * 3600, load)
     df = pd.DataFrame({k: d[k] for k in ("usdt", "btc", "eth")}, index=pd.to_datetime(d["t"])).sort_index()
     df = df.where(df > 0)                                  # до появления монеты доли нет
+    if NEXT:   # пропуск после появления монеты — не ноль: до двух дней держим прошлую долю, дальше доли альтов нет (правила молчат)
+        seen = df.notna().cummax(); df = df.where(df.notna(), df.ffill(limit=2))
+        df["oth"] = 100 - df["btc"] - df["eth"].where(seen["eth"], 0) - df["usdt"].where(seen["usdt"], 0)
+        return df
     df["oth"] = 100 - df["btc"] - df["eth"].fillna(0) - df["usdt"].fillna(0)
     return df
 

@@ -158,15 +158,26 @@ async function storeTrade(t) { mem.trades.push(t); if (col) { const { id, ...row
 async function dropTrades(ids) { mem.trades = mem.trades.filter((t) => !ids.includes(t.id)); if (col) for (const id of ids) await col.doc("t" + id).delete(); else await saveCfg(); }
 
 function ledger(symbol, since) {
-  const o = { bought: 0, sold: 0, qty: 0, cost: 0, today: 0, n: 0, boughtSince: 0, soldSince: 0, borrowedSince: 0, repaidSince: 0, boughtBefore: 0, soldBefore: 0 }, day = todayStr();
+  const o = { bought: 0, sold: 0, qty: 0, cost: 0, today: 0, n: 0, boughtSince: 0, soldSince: 0, borrowedSince: 0, repaidSince: 0, boughtBefore: 0, soldBefore: 0, moved: 0 }, day = todayStr();
   for (const r of mem.trades.filter((t) => t.symbol === symbol).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id))) {
     if (since && r.day < since) { if (r.side === "sell") o.soldBefore += r.amount; else o.boughtBefore += r.amount; }
     if (since && r.day >= since) { if (r.side === "sell") { o.soldSince += r.amount; o.repaidSince += r.repaid || 0; } else { o.boughtSince += r.amount; o.borrowedSince += r.borrowed || 0; if (!o.lastBuy || r.day > o.lastBuy) o.lastBuy = r.day; } }   // резерв и долг — с даты старта монеты
     if (r.side === "sell") { o.sold += r.amount; if (o.qty > 0) o.cost *= Math.max(0, 1 - r.qty / o.qty); o.qty = Math.max(0, o.qty - r.qty); }
     else { o.bought += r.amount; o.cost += r.amount; o.qty += r.qty; }
-    o.n++; if (r.day === day) o.today += r.side === "sell" ? -r.amount : r.amount;
+    if (since && r.day >= since) o.moved += movedIn(r) + (r.topup || 0);
+    o.n++; if (r.day === day && !r.wick) o.today += r.side === "sell" ? -r.amount : r.amount;
   }
+  if (since) for (const r of mem.trades) if (r.from && r.day >= since && r.from[symbol] > 0) o.moved -= r.from[symbol];
   return o;
+}
+// Потолок combo8: деньги, снятые с монеты выше предела, тратит другая монета. В её сделке записано, из чьего резерва они взяты:
+// from — { монета: $ }, cx — какая их часть — отменённые покупки (остальное — выручка подрезки). wick — отметки уровней фитиля.
+const movedIn = (r) => { let x = 0; if (r.from) for (const s in r.from) x += r.from[s] || 0; return x; };
+// сделки монеты для графиков П/У; перекладывание по потолку — как приход или расход резерва без монет
+function rowsOf(symbol) {
+  const own = mem.trades.filter((r) => r.symbol === symbol); if (!mem.trades.some((r) => r.from || r.topup)) return own;
+  const mv = (r, x) => ({ id: r.id, day: r.day, time: r.time, symbol, side: "sell", qty: 0, amount: x, repaid: 0 });
+  return own.concat(own.filter((r) => r.from || r.topup).map((r) => mv(r, movedIn(r) + (r.topup || 0))), mem.trades.filter((r) => r.from && r.from[symbol] > 0).map((r) => mv(r, -r.from[symbol])));
 }
 const r2 = (x) => Math.round(x * 100) / 100;
 const MIN_ORDER = 1;   // меньше доллара биржа не исполняет
@@ -175,7 +186,8 @@ const MIN_ORDER = 1;   // меньше доллара биржа не испол
 // (купил меньше — остаток остаётся к покупке), остальное берётся из резерва. Действие дня — план по данным предыдущего дня.
 function owed(t, st, h, day, unit) {
   const dn = (x) => Math.round(Date.parse(x) / 864e5), end = dn(day), start = Math.max(t.since ? dn(t.since) : end, end - 1500), got = {};
-  for (const r of mem.trades) if (r.symbol === t.symbol && r.side !== "sell" && (!t.since || r.day >= t.since)) { const d = Math.min(end, dn(r.day)); got[d] = (got[d] || 0) + r.amount - (r.borrowed || 0); }
+  for (const r of mem.trades) if (r.symbol === t.symbol && r.side !== "sell" && (!t.since || r.day >= t.since)) { const d = Math.min(end, dn(r.day)); got[d] = (got[d] || 0) + (r.wick ? 0 : r.amount - (r.borrowed || 0) - movedIn(r)); }
+  for (const r of mem.trades) if (r.cx && r.cx[t.symbol] > 0 && (!t.since || r.day >= t.since)) { const d = Math.min(end, dn(r.day)); got[d] = (got[d] || 0) + r.cx[t.symbol]; }
   const last = h.t.length - 1, tl = h.t[last]; let p = 0, prior = 0;
   for (let d = start; d <= end; d++) {
     if (d === end) prior = p;   // что оставалось к покупке за прошлые дни, до сегодняшнего взноса
@@ -198,8 +210,8 @@ function today() {
     Object.assign(i, { qty, holding: r2(qty * h.price), avg_price: qty > 1e-12 ? bk.cost / qty : null, cost: r2(bk.cost), profit: r2(qty * h.price + bk.sold - bk.bought), amount: r2(unit * st.today) });
     if (i.reserve_mode) {
       // резерв = взносы − свои деньги в покупках + выручка без погашения долга; долг = занятое − погашенное
-      const days = Math.round((Date.parse(day) - Date.parse(t.since || day)) / 864e5) + 1, debt = Math.max(0, bk.borrowedSince - bk.repaidSince);
-      const reserve = Math.max(0, unit * days - (bk.boughtSince - bk.borrowedSince) + (bk.soldSince - bk.repaidSince)), before = Math.max(0, reserve - unit);
+      const days = Math.round((Date.parse(day) - Date.parse(t.since || day)) / 864e5) + 1, rawR = unit * days - (bk.boughtSince - bk.borrowedSince) + (bk.soldSince - bk.repaidSince) + bk.moved, debt = Math.max(0, bk.borrowedSince - bk.repaidSince);
+      const reserve = Math.max(0, rawR), before = Math.max(0, reserve - unit);
       let due = 0, a = st.plan_today, amount, borrowed = 0, repaid = 0, wait = null, minOpen = null, small = false, missed = 0, missedAmt = 0, partial = 0, caught = 0;
       const mode = modeOf(t);
       if (mode !== "spot" && st.m) {   // маржа или перпы: доли схемы с плечом, сделки дна/паники/продаж 50/50 на два дня
@@ -240,15 +252,85 @@ function today() {
       const inv = unit * days + Math.max(0, bk.boughtBefore - bk.soldBefore), val = qty * h.price + reserve - debt;
       Object.assign(i, { invested_total: r2(inv), value: r2(val), pnl: r2(val - inv) });
       Object.assign(i, since(st), plainDca(t, h, day, unit, days));
-      if (st.wick) i.wick = wick(t, st.wick, h, day, unit, mode, i, due);
+      if (st.wick) i.wick = st.wick.ladders && window.DcaNext ? wick3(t, st, h, day, unit, mode, i, due) : wick(t, st.wick, h, day, unit, mode, i, due);
+      if (st.cap && window.DcaNext) i.cap = { share: st.cap.share, every: st.cap.every, deficit: Math.max(0, -rawR) };
       if (a < 0 && Math.abs(amount) < 0.005 && !tiny) Object.assign(i, { mult: 0, amount: 0, nothing_to_sell: true });
     }
     return i;
   });
+  const capNote = window.DcaNext ? applyCap(items, day) : null;
   const todo = items.filter((i) => !i.done), sum = (a, f) => r2(a.reduce((s, i) => s + f(i), 0));
   return { day, unit: mem.unit, items, total: sum(items, (i) => Math.max(0, i.amount)), left: sum(todo, (i) => Math.max(0, i.amount)), sell_left: sum(todo, (i) => Math.max(0, -i.amount)),
     reserve: sum(items, (i) => i.reserve || 0), holding: sum(items, (i) => i.holding || 0), scan: !!sampler, strategies: names,
-    value: sum(items, (i) => i.value || 0), invested_total: sum(items, (i) => i.invested_total || 0), pnl: sum(items, (i) => i.pnl || 0), debt: sum(items, (i) => i.debt || 0) };
+    value: sum(items, (i) => i.value || 0), invested_total: sum(items, (i) => i.invested_total || 0), pnl: sum(items, (i) => i.pnl || 0), debt: sum(items, (i) => i.debt || 0), ...(capNote ? { cap_note: capNote } : {}), ...(SNAP.issues ? { issues: SNAP.issues } : {}) };
+}
+const dayNum = (x) => Math.round(Date.parse(x) / 864e5), dayOf = (d) => new Date(d * 864e5).toISOString().slice(0, 10);
+// резерв монеты на конец дня d: по сделкам и перекладываниям до этого дня включительно
+function reserveAt(t, unit, d) {
+  if (!t.since || d < dayNum(t.since)) return 0;
+  const end = dayOf(d); let x = unit * (d - dayNum(t.since) + 1);
+  for (const r of mem.trades) { if (r.day < t.since || r.day > end) continue;
+    if (r.symbol === t.symbol) x += (r.side === "sell" ? r.amount - (r.repaid || 0) : (r.borrowed || 0) - r.amount) + movedIn(r) + (r.topup || 0);
+    if (r.from && r.from[t.symbol] > 0) x -= r.from[t.symbol]; }
+  return Math.max(0, x);
+}
+// combo8: три лесенки фитиля (web/next.js, ladders). Деньги под неисполненные −40% и −60% основной лесенки заняты заранее (c12 к9–к17).
+function wick3(t, st, h, day, unit, mode, it, due) {
+  const W = st.wick, last = h.t.length - 1, ic = intra && Date.now() - intra.got < 6 * 3600e3 && intra.coins ? intra.coins[t.symbol] : null; let todayLow = 0;
+  if (ic && ic.t) { const h0 = (h.t[last] + 1) * 24; for (let q = 0; q < ic.t.length; q++) { const v = (ic.l || ic.c)[q]; if (ic.t[q] >= h0 && v > 0 && (!todayLow || v < todayLow)) todayLow = v; } }
+  const own = it.done ? 0 : Math.max(due || 0, (it.amount || 0) - (it.borrowed || 0)), cash = it.reserve || 0, r0 = h.t[last] - 3;
+  const fills = mem.trades.filter((r) => r.symbol === t.symbol && r.side !== "sell" && r.source !== "plan" && dayNum(r.day) > r0 && r.day <= day).map((r) => ({ day: dayNum(r.day), price: r.price, amount: r.amount, tag: r.wick || null }));
+  const L = DcaNext.ladders({ L: W.ladders, every: W.every, age: W.age, t: h.t, c: h.c, l: h.l, price: h.price, todayLow, cash, own, owed: (st.owed || 0) * cash, baseAt: (d) => reserveAt(t, unit, d), fills,
+    minFor: (px) => (mode === "perp" ? Math.max(5, 0.01 * px) : MIN_ORDER), keep: [40, 60] });
+  if (!L) return null;
+  const lad = L.map((w) => ({ ph: w.ph, ref: w.ref, ref_day: dayOf(w.ref_t), window_end: dayOf(w.ref_t + w.every), drop: w.drop, low: w.low, low_day: dayOf(w.low_t), drop_low: w.drop_low,
+    levels: w.levels.map((q) => ({ key: q.key, pct: q.pct, price: q.price, amount: r2(q.amount), done: q.done, hit: q.hit, hit_day: q.hit_t == null ? null : dayOf(q.hit_t), now: q.now, buy: q.buy, ...(q.merged ? { merged: true } : {}) })) }));
+  const keys = [], min = mode === "perp" ? Math.max(5, 0.01 * h.price) : MIN_ORDER; let buy = 0; for (const w of lad) for (const q of w.levels) if (q.buy > 0) { buy += q.buy; keys.push(q.key); }
+  const ok = buy >= min, top = (ok && lad.filter((w) => w.levels.some((q) => q.buy > 0)).sort((a, b) => b.drop_low - a.drop_low)[0]) || lad[0];
+  return { ...top, every: W.every, price: h.price, live: !!ic, buy: ok ? r2(buy) : 0, keys: ok ? keys : [], free: r2(Math.max(0, cash - own)), perp: mode === "perp", ladders: lad };
+}
+// combo8: потолок на монету (web/next.js, cap). Считается после взноса, сделки дня и фитиля по текущим ценам для монет на combo8.
+// Каждый день — отмена покупки монеты выше предела; раз в неделю (по четвергам) — подрезка; деньги идут в монеты ниже предела.
+function applyCap(items, day) {
+  const on = items.filter((i) => i.cap && i.reserve_mode); if (!on.length) return null;
+  const C = on[0].cap, D = dayNum(day), d0 = D - (D % C.every), T = (s) => mem.tickers.find((x) => x.symbol === s);
+  const st = on.map((i) => {
+    const did = !!i.done, a = did ? 0 : i.amount || 0, buy = Math.max(0, a), sell = Math.max(0, -a), own = buy - (did ? 0 : i.borrowed || 0), rep = sell > 0 ? i.repaid || 0 : 0, w = (i.wick && i.wick.buy) || 0, perp = i.mode === "perp";
+    const mine = mem.trades.filter((r) => r.symbol === i.symbol), capSince = mine.some((r) => r.capped > 0 && r.day >= dayOf(d0));
+    // выручка подрезки последних двух дней, которую ещё не переложили
+    let pend = 0, pendCx = 0; for (const r of mine) if (r.capped > 0 && dayNum(r.day) >= D - 1) { pend += r.capped; pendCx += r.cxl || 0; }
+    for (const r of mem.trades) if (r.from && dayNum(r.day) >= D - 1 && r.from[i.symbol] > 0) { const x = (r.cx || {})[i.symbol] || 0; pend -= r.from[i.symbol] - x; pendCx -= x; }
+    const h = coin(i.symbol).h, t = T(i.symbol), cash = Math.max(0, i.reserve - own + sell - rep - w);
+    return { s: i.symbol, w: i.unit, ok: i.price > 0 && D - h.t[h.t.length - 1] <= 2, hold: i.holding + buy - sell + w, cash, debt: Math.max(0, i.debt + (buy - own) - rep), buy, own, pend: Math.min(Math.max(0, pend), cash), pendCx: Math.min(Math.max(0, pendCx), Math.max(0, cash - Math.max(0, pend))), capSince, from: t.cap_from || day,
+      got: mine.some((r) => (r.from && r.day === day) || (r.capped > 0 && dayNum(r.day) >= D - 1)), maxIn: sell > 0 ? Math.max(0, sell - rep) : Infinity, step: perp ? 0.01 * i.price : 0, minSell: perp ? 0.01 * i.price : MIN_ORDER, minBuy: a !== 0 ? 0 : perp ? Math.max(5, 0.01 * i.price) : MIN_ORDER, i, sell, rep };
+  });
+  // пропущенная подрезка: в последний четверг монета была выше предела, а подрезки с тех пор не было
+  const at = (x) => { const h = coin(x.s).h, k = h.t.lastIndexOf(d0); return k >= 0 ? x.i.qty * h.c[k] : null; }, H = st.map(at), full = H.every((x) => x != null), V0 = full ? H.reduce((q, x, k) => q + x + st[k].cash, 0) : 0, W = st.reduce((q, x) => q + x.w, 0);
+  st.forEach((x, k) => { x.trim = !x.capSince && (D === d0 || (full && dayOf(d0) >= x.from && H[k] > Math.max(C.share, x.w / W) * V0 * 1.0001)); });
+  const o = DcaNext.cap(st, C);
+  o.rows.forEach((r, k) => {
+    const x = st[k], i = x.i, did = !!i.done; let extra = r.extra;
+    Object.assign(i.cap, { limit: r.limit, share: r.share, over: r2(r.over), cancel: r2(r.cancel), sell: r2(r.sell), extra: r2(extra), next_trim: dayOf(d0 + C.every), today: D === d0, late: x.trim && D !== d0 });
+    if (o.skip || (!r.cancel && !r.sell && !extra)) return;
+    let amt = (did ? 0 : i.amount || 0), bor = did || amt <= 0 ? 0 : i.borrowed || 0, rep = did || amt >= 0 ? 0 : i.repaid || 0;
+    if (r.cancel) { amt -= r.cancel; bor -= r.cancel - r.cancel_own; }
+    if (r.sell) { amt = (amt > MIN_ORDER ? 0 : amt) - r.sell; rep += r.repaid; bor = 0; }
+    if (extra) amt += extra;
+    if (amt > 0 && amt < (i.mode === "perp" ? i.min_open || 5 : MIN_ORDER)) { amt = 0; bor = 0; }
+    Object.assign(i, { base_amount: did ? 0 : i.amount || 0, amount: r2(amt), borrowed: r2(Math.max(0, bor)), repaid: r2(rep), done: amt ? 0 : i.done, ...(amt ? { tiny: null, wait: null, nothing_to_sell: false, small_sell: false } : {}) });
+    i.cap.from = r.from; i.cap.cx = r.cx; i.cap.net = r.sell - r.repaid; i.cap.cancel_own = r.cancel_own;
+  });
+  return o.skip ? "Потолок сегодня не считался: " + o.skip : null;
+}
+// чем оплачена записанная сделка: перекладывание из других монет и выручка подрезки — по плану этого дня
+function capPart(it, side, amount, day) {
+  const c = it && it.cap; if (!c || day !== todayStr()) return {};
+  const scale = (o, k) => Object.fromEntries(Object.entries(o || {}).map(([s, v]) => [s, Math.round(v * k * 1e6) / 1e6])), o = {};
+  if (c.extra > 0 && c.from) { const k = it.amount < 0 ? 1 : Math.min(1, Math.max(0, (amount - (it.amount - c.extra)) / c.extra)); if (k > 0) { o.from = scale(c.from, k); if (Object.keys(c.cx).length) o.cx = scale(c.cx, k); } }
+  if (side === "sell" && c.sell > 0) o.capped = Math.round(c.net * Math.min(1, amount / Math.max(1e-9, -it.amount)) * 1e6) / 1e6;
+  if (o.capped > 0 && c.cancel_own > 0) o.cxl = Math.round(c.cancel_own * 1e6) / 1e6;
+  if (o.capped > 0 && c.deficit > 0) o.topup = Math.round(c.deficit * 1e6) / 1e6;   // куплено больше взносов монеты: это довложение, выручка подрезки его не гасит
+  return o;
 }
 // Фитиль — уведомление на покупку по рынку (по просьбе пользователя вместо лимиток). Лесенка как у combo7: опора — закрытие дня обновления
 // лесенки (день, где номер дня от 1970-01-01 делится на every; лесенка живёт every дней до следующего обновления), уровни −25 / −40 / −60%
@@ -330,7 +412,7 @@ function pnlIntra(tf) {
   const P = mem.tickers.map((t) => {
     const H = coin(t.symbol).h, I = intra.coins[t.symbol], at = (r) => Math.min(hEnd, dn(r.day) * 24 + (r.time ? Math.min(23, +String(r.time).slice(0, 2) || 0) : 0));   // не позже этого часа: время со скриншота — местное
     const x = { H, I, idx: new Map(H.t.map((v, i) => [v, i])), ix: I ? new Map(I.t.map((v, i) => [v, i])) : null, unit: t.unit || mem.unit, since: t.since ? dn(t.since) : null, at, j: 0,
-      tr: mem.trades.filter((r) => r.symbol === t.symbol).sort((a, b) => at(a) - at(b) || a.id - b.id), qty: 0, bS: 0, sS: 0, brS: 0, rpS: 0, bB: 0, sB: 0, last: null };
+      tr: rowsOf(t.symbol).sort((a, b) => at(a) - at(b) || a.id - b.id), qty: 0, bS: 0, sS: 0, brS: 0, rpS: 0, bB: 0, sB: 0, last: null };
     if (I) for (let i = I.t.length - 1; i >= 0; i--) if (I.t[i] < first && I.c[i] > 0) { x.last = I.c[i]; break; }   // цена перед первой свечой
     return x;
   });
@@ -392,7 +474,7 @@ function pnlHistory() {
   for (const r of mem.trades) start = Math.min(start, dn(r.day));
   const P = mem.tickers.map((t) => {
     const H = coin(t.symbol).h, idx = new Map(H.t.map((x, i) => [x, i]));
-    return { t, H, idx, unit: t.unit || mem.unit, since: t.since ? dn(t.since) : null, tr: mem.trades.filter((r) => r.symbol === t.symbol).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id)), j: 0,
+    return { t, H, idx, unit: t.unit || mem.unit, since: t.since ? dn(t.since) : null, tr: rowsOf(t.symbol).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id)), j: 0,
       qty: 0, bS: 0, sS: 0, brS: 0, rpS: 0, bB: 0, sB: 0, last: null };
   });
   const out = [];
@@ -455,7 +537,7 @@ async function addTrade(b) {
   const fc = b.fee_kind === "coin" && b.fee_amount > 0 ? b.fee_amount : 0, fu = b.fee_kind === "usd" && b.fee_amount > 0 ? b.fee_amount : 0;
   const qty = b.side === "buy" ? Math.max(0, qty0 - fc) : qty0 + fc, amount = b.side === "buy" ? b.amount + fu : Math.max(0, b.amount - fu);
   await storeTrade({ id: Date.now(), day, symbol: b.symbol, side: b.side, amount, qty, price, fee: Math.round((fu + fc * price) * 1e4) / 1e4, fee_amount: b.fee_amount || 0, fee_kind: b.fee_kind || null, gross_qty: qty0, gross_amount: b.amount,
-    source: b.source || "manual", borrowed: b.borrowed || 0, repaid: b.repaid || 0, ...(b.ref ? { ref: String(b.ref).slice(0, 40) } : {}), ...(b.time ? { time: String(b.time).slice(0, 8) } : {}) });
+    source: b.source || "manual", borrowed: b.borrowed || 0, repaid: b.repaid || 0, ...capPart(b.wick || !t.strategy || t.strategy !== "combo8" ? null : today().items.find((x) => x.symbol === b.symbol), b.side, amount, day), ...(b.wick ? { wick: b.wick } : {}), ...(b.ref ? { ref: String(b.ref).slice(0, 40) } : {}), ...(b.time ? { time: String(b.time).slice(0, 8) } : {}) });
   if (!t.since || day < t.since) { t.since = day; await saveCfg(); }
   return { ok: true };
 }
@@ -505,7 +587,7 @@ async function api(path, opts = {}) {
   if (seg[0] === "history") return (coin(seg[1]) || fail("Нет данных по этому тикеру")).h;
   if (seg[0] === "search") { const s = (arg.get("q") || "").trim().toLowerCase(); return Object.entries(SNAP.coins).filter(([k, v]) => !s || k.toLowerCase().includes(s) || v.name.toLowerCase().includes(s)).map(([k, v]) => ({ symbol: k, name: v.name, kind: "CRYPTOCURRENCY" })); }
   if (seg[0] === "tickers" && m === "POST") { if (!coin(b.symbol)) fail("В этой версии доступны только встроенные монеты"); if (!mem.tickers.some((t) => t.symbol === b.symbol)) { mem.tickers.push(fresh(b.symbol)); await saveCfg(); } return { ok: true }; }
-  if (seg[0] === "tickers" && m === "PATCH") { const t = tick(seg[1]); if (b.strategy) t.strategy = b.strategy; if (b.margin != null) t.margin = !!b.margin; if (b.mode) { t.mode = ["spot", "margin", "perp"].includes(b.mode) ? b.mode : "spot"; t.margin = t.mode === "margin"; } if (b.reset_unit) t.unit = null; else if (b.unit != null) { if (!(b.unit > 0)) fail("Сумма должна быть больше нуля"); t.unit = b.unit; } await saveCfg(); return { ok: true }; }
+  if (seg[0] === "tickers" && m === "PATCH") { const t = tick(seg[1]); if (b.strategy) { if (b.strategy === "combo8" && t.strategy !== "combo8") t.cap_from = todayStr(); t.strategy = b.strategy; } if (b.margin != null) t.margin = !!b.margin; if (b.mode) { t.mode = ["spot", "margin", "perp"].includes(b.mode) ? b.mode : "spot"; t.margin = t.mode === "margin"; } if (b.reset_unit) t.unit = null; else if (b.unit != null) { if (!(b.unit > 0)) fail("Сумма должна быть больше нуля"); t.unit = b.unit; } await saveCfg(); return { ok: true }; }
   if (seg[0] === "tickers" && m === "DELETE") { mem.tickers = mem.tickers.filter((t) => t.symbol !== seg[1]); await saveCfg(); return { ok: true }; }
   if (seg[0] === "unit") { if (!(b.unit > 0)) fail("Сумма должна быть больше нуля"); mem.unit = b.unit; await saveCfg(); return { ok: true }; }
   if (seg[0] === "pnl" && m === "GET") { const tf = +arg.get("tf") || 0; if (tf === 1 || tf === 4) { await loadIntra(); if (intra) return pnlIntra(tf); } return pnlHistory(); }
@@ -513,7 +595,8 @@ async function api(path, opts = {}) {
   if (seg[0] === "hist" && m === "GET") return histPerf(decodeURIComponent(seg[1]));
   if (seg[0] === "histd" && m === "GET") return histDetail(decodeURIComponent(seg[1]), Number(seg[2]) || 0);
   if (seg[0] === "done" && m === "POST") { if (!b.price || !b.amount) fail("Нет суммы или цены"); const it = today().items.find((x) => x.symbol === b.symbol) || {}; return addTrade({ symbol: b.symbol, side: b.amount < 0 ? "sell" : "buy", amount: Math.abs(b.amount), price: b.price, source: "plan", borrowed: b.amount > 0 ? it.borrowed || 0 : 0, repaid: b.amount < 0 ? it.repaid || 0 : 0 }); }
-  if (seg[0] === "done" && m === "DELETE") { await dropTrades(mem.trades.filter((t) => t.symbol === seg[1] && t.day === todayStr()).map((t) => t.id)); return { ok: true }; }
+  if (seg[0] === "wick" && m === "POST") { const it = today().items.find((x) => x.symbol === b.symbol), w = it && it.wick; if (!w || !w.keys || !(w.buy > 0)) fail("Уровень уже закрыт"); return addTrade({ symbol: b.symbol, side: "buy", amount: w.buy, price: it.price, source: "wick", wick: w.keys }); }
+  if (seg[0] === "done" && m === "DELETE") { await dropTrades(mem.trades.filter((t) => t.symbol === seg[1] && t.day === todayStr() && !t.wick).map((t) => t.id)); return { ok: true }; }
   if (seg[0] === "trades" && m === "GET") return mem.trades.filter((t) => t.symbol === arg.get("symbol")).sort((a, b2) => (a.day < b2.day ? 1 : a.day > b2.day ? -1 : b2.id - a.id));
   if (seg[0] === "trades" && m === "POST") return addTrade(b);
   if (seg[0] === "trades" && m === "DELETE") { await dropTrades([+seg[1]]); return { ok: true }; }

@@ -14,6 +14,9 @@ import agent4d_margin as AD
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPECS = {code: json.load(open(os.path.join(HERE, "found", f"{code}-best.json"))) for code in ("combo6", "combo5", "combo4")}   # combo6, combo5 и combo4 — прежние
 SPECS["combo7"] = json.load(open(os.path.join(HERE, "found", "combo7-draft.json")))   # основная с 25.11.2026: combo6 + металлы К1/К4 + опционы К-V/К-D + К-D на эйфорию + К4 и цикл
+NEXT = os.environ.get("DCA_NEXT") == "1"   # combo8 с потолком 20% и исправленный сбор данных: пока выключено, включает владелец
+if NEXT:
+    SPECS["combo8"] = json.load(open(os.path.join(HERE, "found", "combo8-draft.json")))   # combo7 + «У» (согласие правил покупки ×1,5) + две доп. лесенки фитиля (F75p)
 MAIN = "combo7"
 S4 = SPECS[MAIN]
 WICK = SPECS["combo6"]["wick"]   # фитиль у combo6 и combo7 одинаковый
@@ -38,6 +41,12 @@ def _ind_h2(self, k):
         import mkt7
         for nm, sr in mkt7.series().items():
             I[nm] = sr.reindex(I["fng"].index)
+    if NEXT and "c8_nbuy" not in I:   # combo8 «У»: сколько из 9 правил покупки выполнены в этот день (как c7_margin.py; нет данных — не выполнено)
+        import pandas as pd
+        g = lambda q: I[q] if q in I else pd.Series(np.nan, index=I["fng"].index)  # noqa: E731
+        f, u, o, ud, oi, dl = g("fng"), g("usdt"), g("othd"), g("usdtd"), g("oidd30"), g("dly20_100f")
+        p = (u > 1.07) & (o < 25); fe = (f < 40) & (ud < 7.6); w = oi < -8; s2 = u > 1.2
+        I["c8_nbuy"] = sum(x.astype(int) for x in (f < 10, dl > 0.5, oi < -28, p & fe & w & s2, p & fe & w, p & fe, p & w & s2, p & w, p)).astype(float)
     return I
 
 
@@ -176,6 +185,10 @@ def compute(coins, code=MAIN, B=None):
     return out
 
 
+# потолок на монету (c28 П4, c33, c34 часть А): предел = max(share, доля взноса монеты) × (все монеты + весь резерв); подрезка раз в every дней по номеру дня
+CAP = {"share": 0.2, "every": 7}
+
+
 def strategy(sym, h, R, ind):
     """Объект стратегии для приложения по дням h['t'] (дни от 1970-01-01)."""
     import pandas as pd
@@ -200,6 +213,14 @@ def strategy(sym, h, R, ind):
     mm = R["m"]
     if code == "combo4":
         return {"fam": fams, "m": mm, "code": "combo4", "name": "combo4", "about": "Прежняя итоговая стратегия: 57 правил (дно, ликвидации, паника, разворот, продажи на страхе и вершинах, эйфория в стейблах) + отложенная паника. Без удержания после капитуляции и без лимиток на фитиль.",
+                "acts": acts, "today": int(codes.index(acts[-1]) - 3), "plan": plan, "plan_today": a, "label": label, "action": action,
+                "rule": FAM.index("Паника в стейблах") if d else f, "state": st}
+    if code == "combo8":
+        W, X, C = SPECS["combo8"]["wick"], SPECS["combo8"]["wick_extra"], CAP
+        lv = lambda q: [[-float(k), float(f)] for k, f in zip(q["levels"], q["fractions_of_reserve"])]  # noqa: E731
+        ph = [{"ph": 0, "lv": lv(W)}] + [{"ph": int(p), "lv": lv(X)} for p in X["phases"]]
+        return {"fam": fams, "m": mm, "code": "combo8", "name": "combo8", "about": "combo7 + согласие правил покупки (сработали 3 правила из 9 и больше — доля резерва ×1,5, кроме мемов) + три лесенки на фитиль + потолок 20% на монету: лишнее уходит в остальные монеты.",
+                "wick": {"lv": lv(W), "every": int(W["every_days"]), "age": int(W["coin_age_min_days"]), "ladders": ph}, "cap": C, "owed": round(float(R["owed"][li]), 6),
                 "acts": acts, "today": int(codes.index(acts[-1]) - 3), "plan": plan, "plan_today": a, "label": label, "action": action,
                 "rule": FAM.index("Паника в стейблах") if d else f, "state": st}
     if code == "combo7":
@@ -229,13 +250,13 @@ def state(ind, i, R, code=MAIN):
                 "week": None if w is None else round(w, 3)}
     upk = R["upk"]
     # combo6: у волатильной некрупной монеты продажи у вершины ×1,5 (hvv > 110) / ×2 (> 130), порог пампа +275% / +250% вместо +300%
-    hv, big = (ind("hvv", i), ind("isbig", i)) if code in ("combo6", "combo7") else (None, None)
+    hv, big = (ind("hvv", i), ind("isbig", i)) if code in ("combo6", "combo7", "combo8") else (None, None)
     vm = 1.0 if hv is None or (big is not None and big > 0.5) else 2.0 if hv > 130 else 1.5 if hv > 110 else 1.0
     pt = {2.0: 250, 1.5: 275}.get(vm, 300)
-    vx = "" if code not in ("combo6", "combo7") else f" (у этой монеты сейчас ×{vm:g} — волатильная)".replace(".", ",") if vm > 1 else ""
+    vx = "" if code not in ("combo6", "combo7", "combo8") else f" (у этой монеты сейчас ×{vm:g} — волатильная)".replace(".", ",") if vm > 1 else ""
     # combo7: слои-множители (металлы, опционы) — подпись к действию карточки с текущим значением
     L7 = {}
-    if code == "combo7":
+    if code in ("combo7", "combo8"):
         z = lambda x, d=1: f"{x:+.{d}f}".replace(".", ",").replace("-", "−") if x is not None else "нет данных"  # noqa: E731
         on = lambda b: " — действует" if b else ""  # noqa: E731
         ag, au, vv, dp, mv, age = (ind(k, i) for k in ("agau30", "au_r30", "op_vvix", "op_dvp", "k4_mvmin180", "age"))
@@ -249,6 +270,10 @@ def state(ind, i, R, code=MAIN):
         ke = f"; ×2 у некрупных, если DVOL в нижних 30% года (сейчас {dp * 100:.0f}%){on(cheap and not (big is not None and big > 0.5))}" if dp is not None else ""
         L7 = {"Капитуляция": k1, "Отложенная покупка после выноса": k1, "Волна ликвидаций": k1, "Паника в стейблах": k1, "Сильный страх": k4, "Страх": k4,
               "Перегретый фандинг": kv, "Широкая тихая вершина": kd, "Памп в медвежьем рынке": kd, "Эйфория в стейблах": ke}
+    if code == "combo8":   # «У»: согласие правил покупки
+        nb, mem = ind("c8_nbuy", i), ind("meme", i)
+        c8 = f"; ×1,5, если сработали 3 правила покупки из 9 и больше, кроме мемов (сейчас {nb:.0f}){' — действует' if nb > 2.5 and not (mem or 0) > 0.5 else ''}" if nb is not None else ""
+        for q in ("Капитуляция", "Отложенная покупка после выноса", "Волна ликвидаций", "Паника в стейблах"): L7[q] = L7.get(q, "") + c8
     rows = [
         ("Капитуляция", "взнос + 25% резерва", "buy", "Страх и жадность ниже 10 — паника на пике.", [c("Страх и жадность", "fng", "<", 10, 0, 100)]),
         ("Отложенная покупка после выноса", "взнос + 50% резерва", "buy", "После волны ликвидаций OI восстановился, а лонги вернулись — дно позади.", [c("Сигнал отложенной покупки", "dly20_100f", ">", 0.5, 0, 1, "", 1)]),

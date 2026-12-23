@@ -351,6 +351,10 @@ window.addEventListener("resize", () => { if ($("pnlC")) drawPnl(); });
 // короткая подпись действия для строки актива: что сделать и почему
 function phrase(i) {
   if (i.wick && i.wick.buy > 0) return `<i>фитиль −${num(i.wick.drop_low * 100)}%: купить по рынку $${big(i.wick.buy)}</i>`;
+  const cp = i.cap;   // combo8: потолок изменил сделку дня
+  if (cp && cp.sell > 0 && i.amount < 0) return `<i class="s">потолок ${num(cp.limit * 100)}%: продать лишнее $${big(cp.sell)}</i>`;
+  if (cp && cp.cancel > 0) return i.amount > 0 ? `потолок ${num(cp.limit * 100)}%: <i>купить меньше на $${big(cp.cancel)}</i>` : `потолок ${num(cp.limit * 100)}% · <i>сегодня не покупать</i>`;
+  if (cp && cp.extra > 0 && i.amount > 0) return `${i.amount - cp.extra > 0.005 ? "покупка дня + " : ""}<i>$${big(cp.extra)} из монет выше потолка</i>`;
   if (i.reserve_mode) {
     const a = i.plan_today, why = (i.action || "").split(/:| — /)[0];   // имя сработавшего правила, без повтора действия
     if (i.wait) return `<i>копим $${big(i.wait.have)} из $${big(i.wait.need)}</i> · минимум открытия перпа`;
@@ -403,7 +407,7 @@ function render() {
     </div>`;
   drawPnl();
   const wk = items.filter((i) => i.wick && i.wick.buy > 0);
-  $("list").innerHTML = (wk.length ? `<div class="act wk on" style="margin:0 0 10px"><b>Фитиль: купить по рынку</b><p>${wk.map((i) => `${esc(short(i.symbol))} −${num(i.wick.drop_low * 100)}% — $${big(i.wick.buy)}`).join(" · ")}</p></div>` : "") + '<div class="list">' + items.map(row).join("") + "</div>";
+  $("list").innerHTML = (state.cap_note ? `<div class="note warn">${esc(state.cap_note)}</div>` : "") + (state.issues && state.issues.length ? `<div class="note warn">Данные: ${state.issues.map(esc).join("; ")}</div>` : "") + (wk.length ? `<div class="act wk on" style="margin:0 0 10px"><b>Фитиль: купить по рынку</b><p>${wk.map((i) => `${esc(short(i.symbol))} −${num(i.wick.drop_low * 100)}% — $${big(i.wick.buy)}`).join(" · ")}</p></div>` : "") + '<div class="list">' + items.map(row).join("") + "</div>";
 }
 
 function row(i) {
@@ -416,6 +420,9 @@ function row(i) {
   return `<div class="item ${i.done || tiny ? "done" : ""}" role="button" tabindex="0" onclick="openTicker('${s}')"><div class="sym"><b>${esc(short(i.symbol))}</b><small>${phrase(i)}</small></div>${amt}${btn}</div>`;
 }
 
+async function wickDone(symbol) {
+  try { haptic("ok"); await api("/api/wick", { method: "POST", body: JSON.stringify({ symbol }) }); closeSheet(); await load(); } catch (e) { toast(e.message); }
+}
 async function toggle(symbol) {
   const i = state.items.find((x) => x.symbol === symbol);
   try {
@@ -464,11 +471,27 @@ function market(i) {
       <div class="rh"><i class="kd ${kind}"></i><b>${esc(r.title)}</b><span>${tag}</span></div><div class="rb"><div class="chip ${kind}">${act}</div>${r.conds.map(gauge).join("")}<p>${esc(r.why)}</p></div></div>`;
   }).join("") + `<div class="note">Правила проверяются сверху вниз, срабатывает первое выполненное. Нажмите на правило, чтобы увидеть его условия. Серая точка на шкале показывает, где показатель был неделю назад.</div>`;
 }
+// combo8: доля монеты в портфеле и её предел; что потолок меняет сегодня
+function capCard(i) {
+  const c = i.cap; if (!c || !(c.limit > 0) || c.limit >= 1) return "";
+  const pc = (x) => num(x * 100) + "%", wd = c.next_trim ? c.next_trim.slice(8, 10) + "." + c.next_trim.slice(5, 7) : "", from = Object.keys(c.from || {}).map(short).map(esc).join(", ");
+  const act = c.sell > 0 ? `Продать лишнее: $${big(c.sell)}${c.late ? " (в четверг подрезки не было)" : ""}. ${i.debt > 0 ? "Сначала гасится доля займа, остальное" : "Выручка"} уйдёт в монеты ниже предела.`
+    : c.cancel > 0 ? `Покупку на $${big(c.cancel)} отменяем, эти деньги уйдут в монеты ниже предела.`
+    : c.extra > 0 ? `В покупку входит $${big(c.extra)} из резерва: ${from}. Сначала исполните продажи.`
+    : c.over > 0 ? `Выше предела на $${big(c.over)}. Подрезка ${wd}, если останется выше.` : "";
+  return `<div class="act wk"><div class="wk-h"><b>Потолок</b><span>${pc(c.share)} из ${pc(c.limit)}</span></div><div class="g"><div class="bar" style="margin:10px 0 4px"><div class="zone" style="left:0;width:${Math.min(100, c.limit * 200)}%"></div><div class="mark" style="left:${Math.min(100, c.limit * 200)}%"></div><div class="dot ${c.over > 0 ? "" : "ok"}" style="left:${Math.min(100, c.share * 200)}%"></div></div></div>${act ? `<p>${act}</p>` : ""}</div>`;
+}
+function capHead(i) {   // заголовок карточки, когда сделку дня изменил потолок
+  const c = i.cap; if (!c || !(c.sell > 0 || c.cancel > 0 || c.extra > 0)) return null;
+  return i.amount < 0 ? `Продать на $${big(-i.amount)}` : i.amount > 0 ? `Купить на $${big(i.amount)}` : c.cancel > 0 ? "Сегодня не покупать" : null;
+}
 function actionCard(i) {
   if (!i.reserve_mode) return scale(i);
+  const cp = i.cap;   // сделку дня заменил потолок: правило стратегии тут ни при чём
+  if (cp && (cp.sell > 0 || (cp.cancel > 0 && !i.amount))) return `<div class="act ${cp.sell > 0 ? "sell" : ""}"><b>${capHead(i)}</b><p>Монета занимает ${num(cp.share * 100)}% портфеля при пределе ${num(cp.limit * 100)}%.${cp.cancel > 0 ? ` Обычную покупку на $${big(cp.cancel)} сегодня не делаем.` : ""}</p>${i.repaid > 0 ? `<p style="font-weight:600;color:var(--text)">Из выручки $${big(i.repaid)} погасить долг по марже.</p>` : ""}</div>`;
   const a = i.plan_today, kind = a < 0 ? "sell" : a > 1 ? "buy" : "", r = i.state && i.rule >= 0 ? i.state[i.rule] : null;
   const perp = i.mode === "perp";
-  const head = i.tiny ? (i.tiny.sell ? `Продажа на $${big(i.tiny.have)}, меньше $1` : `Покупка на $${big(i.tiny.have)}, меньше $1`) : i.small_sell ? "Продавать нечего" : i.wait ? `Копим: $${big(i.wait.have)} из $${big(i.wait.need)}` : i.nothing_to_sell ? "Продавать нечего" : a < 0 ? `${perp ? "Закрыть" : "Продать"} ${Math.round(-a * 100)}% · $${big(-i.amount)}` : i.amount > 0 ? `${perp ? "Открыть лонг" : "Купить"} на $${big(i.amount)}` : "Без сделки";
+  const head = capHead(i) || (i.tiny ? (i.tiny.sell ? `Продажа на $${big(i.tiny.have)}, меньше $1` : `Покупка на $${big(i.tiny.have)}, меньше $1`) : i.small_sell ? "Продавать нечего" : i.wait ? `Копим: $${big(i.wait.have)} из $${big(i.wait.need)}` : i.nothing_to_sell ? "Продавать нечего" : a < 0 ? `${perp ? "Закрыть" : "Продать"} ${Math.round(-a * 100)}% · $${big(-i.amount)}` : i.amount > 0 ? `${perp ? "Открыть лонг" : "Купить"} на $${big(i.amount)}` : "Без сделки");
   const owed = (i.label || "").match(/отложено (\d+)% резерва/), copit = /^копим/.test(i.action || ""), release = /^разворот USDT/.test(i.action || "");
   const sub = i.nothing_to_sell ? "Сигнал на продажу, но позиции пока нет. Сегодняшний взнос остаётся в резерве." : r ? r.why : "Сигналов нет — обычный ежедневный взнос.";
   const steps = copit ? `<ol class="steps"><li><strong>Сегодня</strong> только обычный взнос.</li><li><strong>Копим</strong> долю резерва${owed ? ` (сейчас ≈${owed[1]}%)` : ""}.</li><li><strong>Потом</strong>, когда доля USDT развернётся вниз, покупаем её вдвойне.</li></ol>`
@@ -489,11 +512,17 @@ const WK_MAX = 70;   // шкала до −70%
 function wickBar(w) {
   const x = (v) => Math.min(100, (v / WK_MAX) * 100);
   const ticks = w.levels.map((L) => `<i class="wk-t ${L.done ? "done" : L.hit && L.amount > 0 ? "hit" : ""}" style="left:${x(L.pct)}%"></i>
-    <span class="wk-l" style="left:${x(L.pct)}%"><b>−${L.pct}%</b>${L.done ? ico("check") : L.merged ? "" : "$" + big(L.amount)}</span>`).join("");
+    <span class="wk-l" style="left:${x(L.pct)}%"><b>−${L.pct}%</b>${L.done ? ico("check") : L.merged || (w.levels[0].key && !L.amount) ? "" : "$" + big(L.amount)}</span>`).join("");
   return `<div class="wk-bar"><div class="wk-fill" style="width:${x(w.drop * 100)}%"></div>${ticks}<i class="wk-dot" style="left:${x(w.drop * 100)}%"></i></div>`;
 }
 function wickCard(i) {
   const w = i.wick; if (!w) return "";
+  if (w.ladders) {   // combo8: три лесенки — от закрытий трёх последних дней обновления
+    const dd = (x) => x.slice(8, 10) + "." + x.slice(5, 7);
+    const bars = w.ladders.map((q) => `<div class="wk-h" style="margin-top:20px"><span${w.buy > 0 ? ' style="color:#fff"' : ""}>от закрытия ${dd(q.ref_day)} · $${qty(q.ref)}</span><span${w.buy > 0 ? ' style="color:#fff"' : ""}>${q.drop > 0.0005 ? "−" + num(q.drop * 100) : "0"}%</span></div>${wickBar(q)}`).join("");
+    if (w.buy > 0) return `<div class="act wk on"><b>Фитиль: купить сейчас по рынку $${big(w.buy)}</b><p>Цена $${qty(w.price)}. Из резерва, без плеча. Отдельно от покупки дня.</p><button class="btn main" style="margin-top:10px" onclick="wickDone('${esc(i.symbol)}')">Куплено</button>${bars}</div>`;
+    return `<div class="act wk"><div class="wk-h"><b>Фитиль</b><span>три лесенки</span></div>${bars}<p>${w.ladders.every((q) => q.levels.every((L) => !L.amount && !L.done)) ? "Сигнала не будет, пока резерв мал." : "Цена дойдёт до отметки, и приложение скажет купить по рынку."}${w.live ? "" : " Цена по закрытию дня."}</p></div>`;
+  }
   const rd = w.ref_day ? w.ref_day.slice(8, 10) + "." + w.ref_day.slice(5, 7) : "";
   const now = `${w.drop > 0.0005 ? "−" + num(w.drop * 100) : "0"}% от закрытия ${rd}${w.drop_low > w.drop + 0.005 ? ", минимум был −" + num(w.drop_low * 100) + "%" : ""}`;
   if (w.buy > 0) return `<div class="act wk on"><b>Фитиль: купить сейчас по рынку $${big(w.buy)}</b><p>Цена $${qty(w.price)}, ${now}. Из резерва, без плеча. После покупки запишите сделку.</p>${wickBar(w)}</div>`;
@@ -560,7 +589,7 @@ function openTicker(symbol) {
   const price = i.price ? Number(i.price).toLocaleString("ru-RU", { maximumSignificantDigits: 6 }) + " " + esc(i.currency || "") : esc(i.name || "");
   openSheet(`<div class="head"><div><div class="title">${esc(short(symbol))}</div><div class="price num">${price} · ${esc(i.strategy_name)}</div></div>
       <button class="icon" onclick="removeTicker('${s}')" aria-label="Удалить"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/></svg></button></div>
-    ${i.error ? `<div class="note warn">${esc(i.error)}</div>` : actionCard(i) + wickCard(i) + position(i) + pxBox(s) + `<h3>Доходность на истории</h3><div id="hist"><div class="hint">Считаю…</div></div>` + market(i)}
+    ${i.error ? `<div class="note warn">${esc(i.error)}</div>` : actionCard(i) + wickCard(i) + capCard(i) + position(i) + pxBox(s) + `<h3>Доходность на истории</h3><div id="hist"><div class="hint">Считаю…</div></div>` + market(i)}
     <h3>Стратегии на истории</h3><div id="strats"><div class="hint">Считаю историю…</div></div>
     ${i.has_margin ? `<h3>Где покупаю</h3><div class="pills" id="fMode">${[["spot", "Спот"], ["margin", "Маржа на споте"], ["perp", "Перпы"]].map(([k, n]) => `<button class="pill ${i.mode === k ? "on" : ""}" onclick="saveMode('${s}', '${k}')">${n}</button>`).join("")}</div>
     <div class="note">${i.mode === "perp" ? "Перпы на Bybit: вся позиция в лонг-перпе, залог в USDT на том же счёте. Плечо на сигналах ×1,45, на дне ×2. Открыть можно от $5 или 0,01 монеты, смотря что больше, поэтому мелкие взносы копятся. Продажа шагом 0,01 монеты. Все перпы держите на одном счёте." : i.mode === "margin" ? "Маржа на споте: плечо на сигналах ×1,45, на дне ×2, в обычные дни без плеча. Покупки на дне и панике и продажи делятся пополам на два дня. Продажа сначала гасит долг. Минимум сделки $1." : "Спот: только свои деньги, без плеча."}</div>` : ""}

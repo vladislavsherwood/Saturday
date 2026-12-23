@@ -42,6 +42,7 @@ def build_snap():
     R6 = C4.compute(lst, "combo6", B=B0) if R7 else {}
     R = C4.compute(lst, "combo5", B=B0) if R6 else {}
     R4 = C4.compute(lst, "combo4", B=B0) if R6 else {}
+    R8 = C4.compute(lst, "combo8", B=B0) if C4.NEXT and R7 else {}   # combo8 с потолком 20%: только при DCA_NEXT=1
     cache = {}
     for s, c in coins.items():
         if s not in R:
@@ -71,8 +72,37 @@ def build_snap():
             st7["vs"] = {"combo7": round(e7, 1), "combo6": None if e6 is None else round(e6, 1)}
             c["h"]["strategies"].insert(0, st7)
             print(f"{s}: combo7 сегодня {st7['plan_today']:+.3f} — {st7['action']} | история к DCA: combo7 {e7:+.0f}% · combo6 {e6:+.0f}%")
+        if s in R8:
+            st8 = C4.strategy(s, c["h"], R8[s], ind)
+            wk8 = dict(st8["wick"], t=h["t"])
+            e8 = min(C4.edge(h["c"], lo, st8["plan"], wk8, lag) for lag in (0, 1)); st8["vs"] = {"combo8": round(e8, 1), "combo7": st7 and st7["vs"]["combo7"]}   # обе — с одной лесенкой, без потолка: только для сравнения
+            c["h"]["strategies"].insert(1, st8)   # после combo7: первая в списке — запасная для старых версий приложения
+            print(f"{s}: combo8 сегодня {st8['plan_today']:+.3f} — {st8['action']}")
         print(f"{s}: {st['code']} сегодня {st['plan_today']:+.3f} — {st['action']} | {st['label']} | история к DCA: combo5 {e5:+.0f}% · combo4 {e4:+.0f}% → {'combo5' if st['vs']['better'] else 'combo4'}")
-    return {"as_of": max(c["h"]["as_of"] for c in coins.values()), "coins": coins}
+    snap = {"as_of": max(c["h"]["as_of"] for c in coins.values()), "coins": coins}
+    if C4.NEXT: snap["issues"] = issues()   # отставшие ряды и дыры — показываем на экране, а не молчим
+    return snap
+
+
+def issues():
+    """Замечания к данным дня: деривативы (liq_data.health), доли рынка, страх и жадность."""
+    import datetime as dt
+    import pandas as pd
+    import data
+    import liq_data
+    today = dt.datetime.now(dt.timezone.utc).date(); bad = []
+    try:
+        js = json.load(open(os.path.join(HERE, "found", "liq_extra.json")))
+        bad += liq_data.health(pd.DataFrame({k: v for k, v in js.items() if k != "t"}, index=pd.to_datetime(js["t"], unit="D")).astype(float), today)
+    except Exception as e:  # noqa: BLE001
+        bad.append(f"деривативы не прочитаны: {str(e)[:80]}")
+    for name, f in (("доли рынка", lambda: data.dominances()), ("страх и жадность", lambda: data.fear_greed())):
+        try:
+            s = f(); s = s[0] if isinstance(s, tuple) else s; s = s.dropna(how="any"); late = (pd.Timestamp(today) - pd.Timedelta(days=1) - s.index[-1]).days
+            if late > 1: bad.append(f"{name}: данные только по {s.index[-1]:%d.%m.%Y}, отстают на {late} дн.")
+        except Exception as e:  # noqa: BLE001
+            bad.append(f"{name}: {str(e)[:80]}")
+    return bad
 
 
 def main(out):
@@ -101,6 +131,7 @@ render = function () { _render(); const d = new Date(SNAP.as_of + "T00:00:00Z").
     html = ('<title>DCA помощник</title>\n<meta name="claude:viewport-fit-sides" content="cover">\n<style>' + css + extra + "</style>\n" + body
             + "<script>const SNAP = " + json.dumps(snap, ensure_ascii=False, separators=(",", ":")) + ";</script>\n"
             + "<script>" + open(os.path.join(HERE, "web", "explorer.js"), encoding="utf-8").read() + "</script>\n"
+            + ("<script>" + open(os.path.join(HERE, "web", "next.js"), encoding="utf-8").read() + "</script>\n" if os.environ.get("DCA_NEXT") == "1" else "")
             + "<script>" + open(os.path.join(HERE, "web", "standalone.js"), encoding="utf-8").read() + "\n" + js + "</script>\n")
     open(out, "w", encoding="utf-8").write(html)
     print(out, round(len(html.encode()) / 1024), "КБ")
