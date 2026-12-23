@@ -1,0 +1,6 @@
+{ "agent": "c32", "date": "2026-12-23", "accepted": null, "base": "combo8 + F75p", "base_median_log": 2.375, "base_p10_log": 0.521, "rounds": 6,
+  "question": "больше денег в сильные монеты", "answer": "ни одна из 16 мер силы не предсказывает доход следующих 90 дней; после поправки на бету и волатильность связь около нуля",
+  "shown_not_accepted": { "form": "перекос взноса x0.5..x2 по рангу, окно 180 дн, раз в 30 дн",
+    "D_holds": { "user_dmed": -0.130, "honest_dmed": 0.009, "global_placebo_not_worse": "46/100" },
+    "R_jumps": { "user_dmed": -0.079, "honest_dmed": 0.044, "honest_dmed_eth_neutral": 0.023, "sp2_dmed": 0.030, "global_placebo_not_worse": "0/100" },
+    "I_momentum": { "user_dmed": -0.108, "honest_dmed": 0.020, "global_placebo_not_worse": "23/100" } } }
