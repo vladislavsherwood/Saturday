@@ -1,0 +1,9 @@
+/* c28 круг 1–2: подбор — все варианты на (а) портфеле пользователя до 2021-12-31 и (б) 60 портфелях формы пользователя, конец 2023-12-31, старты раз в 90 дн. */
+const C = require('./c28_caps.js'); const { evalCap, evalDil, match, FAMS, mkCap, nm, TUNE, USER, SF, T, sg, pc, q, mean } = C; const fs = require('fs');
+const EA = T('2021-12-31'), SA = SF.filter((t) => t <= T('2021-07-01')), EB = T('2023-12-31'), SB = SF.filter((t, i) => i % 3 === 0 && t <= T('2023-01-01'));
+const one = (coins, o, b) => { const v = evalCap(coins, mkCap(o), { starts: b.S, t1: b.E }); const k1 = match(b.base, 'em', v.em), k2 = match(b.base, 'dd', v.dd), k5 = match(b.base, 'cv', v.cv), B = b.base; return { dm: v.med - B.med, dp: v.p10 - B.p10, dd: v.dd / B.dd - 1, cv: v.cv / B.cv - 1, em: v.em / B.em - 1, k1: v.med - k1.s.med, E: v.med - k2.s.med, E5: v.med - k5.s.med }; };
+const J = []; J.push({ u: 1 }); TUNE.forEach((_, p) => J.push({ p }));
+(async () => { const r = await C.pmap(J, (j) => { const coins = j.u ? USER : TUNE[j.p], b = { S: j.u ? SA : SB, E: j.u ? EA : EB }; b.base = evalCap(coins, null, { starts: b.S, t1: b.E, keep: true }); return FAMS.map((o) => one(coins, o, b)); });
+  const lg = C.log('r1'); fs.writeFileSync(C.D + 'r1.json', JSON.stringify(r)); const P = r.slice(1);
+  lg('вариант              | (а) пользователь до 2021: Δмед p10 просадка недели доля | E E5 к К1 || (б) 60 портфелей до 2023: Δмед просадка недели доля | E (доля >0) E5 к К1');
+  FAMS.forEach((o, i) => { const a = r[0][i], f = (k) => mean(P.map((x) => x[i][k])), up = P.filter((x) => x[i].E > 1e-9).length; lg(`${nm(o).padEnd(20)} | ${sg(a.dm)} ${sg(a.dp)} ${pc(a.dd, 0)} ${pc(a.cv, 0)} ${pc(a.em, 0)} | ${sg(a.E)} ${sg(a.E5)} ${sg(a.k1)} || ${sg(f('dm'))} ${pc(f('dd'), 0)} ${pc(f('cv'), 0)} ${pc(f('em'), 0)} | ${sg(f('E'))} (${pc(up / P.length, 0)}) ${sg(f('E5'))} ${sg(f('k1'))}`); }); lg('вариантов', FAMS.length); })();
