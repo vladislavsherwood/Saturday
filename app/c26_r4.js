@@ -1,0 +1,5 @@
+/* c26 круг 4: подбор только по прошлому — Э1 (пороги), Э2 (доли), Э3 (состав), Э4 (всё) на каждый год 2020–2026; для Э1 ещё 3 случайных старта порогов. Только подбор, проверка — в c26_r5.js. */
+const W = require('./c26_wf.js'); const fs = require('fs'); const J = []; for (const Y of [...W.YRS].reverse()) for (const k of ['E4', 'E1', 'E3', 'E2', 'E1a', 'E1b', 'E1c']) J.push({ k, Y });
+(async () => { const r = await W.pmap(J, ({ k, Y }) => { let start = null; if (k.length > 2) { const g = W.rng(7 + k.charCodeAt(2)); start = {}; for (const q in W.GR) start[q] = W.GR[q][Math.floor(g() * W.GR[q].length)]; } const t = Date.now(), x = W.tune(k.slice(0, 2), Y, { start }); return { ...x, s: (Date.now() - t) / 1000 }; });
+  const o = {}; J.forEach((x, i) => { (o[x.k] = o[x.k] || {})[x.Y] = r[i]; }); fs.writeFileSync(W.D + 'sets.json', JSON.stringify(o)); const lg = W.log('r4');
+  lg(`подборов ${J.length}, расчётов цели ${r.reduce((s, x) => s + x.ev, 0)}`); for (const k in o) lg(`${k}: ` + W.YRS.map((Y) => `${Y} цель ${o[k][Y].o.toFixed(3)} (${o[k][Y].ev} шт, ${o[k][Y].s.toFixed(0)} с)`).join(' | ')); })();
