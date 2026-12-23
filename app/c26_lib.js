@@ -73,7 +73,7 @@ const r6 = (x) => Math.round(x * 1e6) / 1e6, sellA = (a, m) => r6(Math.max(-1, a
 function dec(X, P, I = X.ind) {
   const n = X.n, t = P.th, A = P.act, M = P.mul, on = P.on;
   const { fng, usdt, usdtd, othd, oidd30, lsr, btcr30, mvrv, age, meme, fund30, btcath, oth90, hi90, up90, hvv, isbig, isalt, beta180, rel180, corr180, vol180, agau30, op_vvix, op_dvp, au_r30, k4_mvmin180, upk10 } = I;
-  const btcath2 = I.btcath2, omin = I.oimin20, lmin = I.lsrmin20;
+  const btcath2 = I.btcath2, omin = I.oimin20, lmin = I.lsrmin20, usdS = I.usdS || usdt, upkR = I.upkR || upk10; // usdS / upkR — необязательные отдельные ряды для порогов 1,2 и 0,965 (круг 11)
   const a = new Float64Array(n), q = new Int8Array(n), fl = new Uint8Array(n); // fl: 1 — паника, 2 — отложить, 4 — pend, 8 — первый день эпизода, 16 — разворот upk
   let dlyP = 0, fd = -1e9, ago = NaN, st = -1, last = -1e9;
   for (let j = 0; j < n; j++) {
@@ -82,12 +82,12 @@ function dec(X, P, I = X.ind) {
     let F = 0;
     if (pan) { if (j - last > 10) { st = j; } last = j; }
     if (st >= 0 && j - last <= 10) { if (pan) { if (j === st) F |= 8; } else if (j - last === 10) F |= 4; }
-    if (upk10[j] < t.dfR) F |= 16;
+    if (upkR[j] < t.dfR) F |= 16;
     const dn = omin[j] < t.oi28 && oi > t.oi28 && lsr[j] > t.lsrH && lmin[j] < t.lsrL ? 1 : 0, dly = dn && !dlyP; dlyP = dn;
     if (f < t.fdF) fd = j;
     const qt = btcath2[j] < t.qtB && o9 > t.qtO, top = ba < t.topB && o9 > t.topO;
     ago = qt || top ? 0 : ago + 1;
-    const f40 = f < t.fng40 && ud < t.usdtd, o8 = oi < t.oi8, uS = u > t.usdtS;
+    const f40 = f < t.fng40 && ud < t.usdtd, o8 = oi < t.oi8, uS = usdS[j] > t.usdtS;
     const c0 = f < t.fng10, c1 = dly, c2 = oi < t.oi28, c3 = pan && f40 && o8 && uS, c4 = pan && f40 && o8, c5 = pan && f40, c6 = pan && o8 && uS, c7 = pan && o8, c8 = pan;
     let k = -1;
     if (c0 && on[0]) k = 0; else if (c1 && on[1]) k = 1; else if (c2 && on[2]) k = 2; else if (c3 && on[3]) k = 3; else if (c4 && on[4]) k = 4; else if (c5 && on[5]) k = 5; else if (c6 && on[6]) k = 6; else if (c7 && on[7]) k = 7; else if (c8 && on[8]) k = 8;
@@ -120,7 +120,7 @@ function dec(X, P, I = X.ind) {
     if (fm === 'euph' && !big && op_dvp[j] < t.kdt) x = sellA(x, M.kde);
     if (fm === 'fear' && au_r30[j] > t.k4t && age[j] > t.k1a && (!big || !(k4_mvmin180[j] < 1))) x = sellA(x, M.k4);
     if (fm === 'buy' && x > 1 && !me && M.ux !== 1) { const nb = c0 + c1 + c2 + c3 + c4 + c5 + c6 + c7 + c8; if (nb > M.uk) x = buyA(x, M.ux); }
-    if (k >= 3 && k <= 8 && x > 1.0001) { F |= 1; if (M.def && !(u > t.usdtS) && age[j] > 0 && upk10[j] >= t.dfT) F |= 2; }
+    if (k >= 3 && k <= 8 && x > 1.0001) { F |= 1; if (M.def && !uS && age[j] > 0 && upk10[j] >= t.dfT) F |= 2; }
     a[j] = x; fl[j] = F;
   }
   return { a, q, fl, P, Pi: null };
