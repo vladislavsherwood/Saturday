@@ -1,7 +1,7 @@
 /* c28: лимит риска на портфель (research/c28_journal.md). Монеты идут по дням вместе; счёт каждой монеты — шаг c26_lib.sim (без лимита расхождение 0, c28_r0.js), после сделок дня лимит отменяет / продаёт лишнее.
    run(coins, Ds, { t0, t1, lag, cap, rec }) → { val, inv, nav[], r[], e[], u[] } ; пай: r = (стоимость после дня − взнос дня) / стоимость вчера − 1 — взносы просадку не скрывают.
-   cap = { g(ctx) → Int32Array групп (−1 — без потолка), lim(gid, ctx) → доля, mode: 'buy' (только не докупать) | 'trim' (раз в every дней подрезать до потолка), to: 'R' резерв той же монеты | 'B' BTC | 'O' монеты групп ниже потолка,
-           scale(ctx) → множитель (вместо групп: общий риск ≤ предела, лишнее снимается у всех поровну), win: [a, b] — окно, где лимит выключен, late: 1 — доли по ценам и остаткам вчерашнего дня }. */
+   coins: [{ X, w, from? }] — from: день, с которого монета в портфеле. cap = { g(ctx) → Int32Array групп (−1 — без потолка), lim(gid, ctx) → доля, mode: 'buy' (только не докупать) | 'trim' (раз в every дней подрезать до потолка), to: 'R' резерв той же монеты | 'B' BTC | 'O' монеты групп ниже потолка,
+           scale(ctx) → множитель (вместо групп: общий риск ≤ предела, лишнее снимается у всех поровну), win: [a, b] — окно, где лимит выключен, late: 1 — доли по ценам и остаткам вчерашнего дня; okTo(k, ctx) — можно ли вливать лишнее в монету; fee — издержки сделок лимита (по умолчанию 0,1%) }. */
 const Q = require('./c26_lib.js'); const { q, at0, cutN, T, USER, UNIQ, SF, P0, dec, L, rng } = Q; const fs = require('fs');
 const D = '/tmp/claude-0/-home-user-Saturday/15711ac5-c34f-5060-9e22-6f2cb5b0f75f/scratchpad/c28/'; fs.mkdirSync(D, { recursive: true });
 const FEE = 0.001, W_ = 1 - FEE, r6 = (x) => Math.round(x * 1e6) / 1e6;
@@ -30,10 +30,10 @@ class Acc { // счёт монеты, взнос w в день; день i — �
   }
 }
 function run(coins, { t0, t1 = Infinity, lag = 0, cap = null, rec = false, decs = null } = {}) {
-  const n = coins.length, st = coins.map(({ X, w }, k) => { const a = at0(X, t0), b = cutN(X, t1); return a < b ? new Acc(X, decs ? decs[k] : decOf(X), a, b, lag, w) : null; });
+  const n = coins.length, st = coins.map(({ X, w, from }, k) => { const a = at0(X, from > t0 ? from : t0), b = cutN(X, t1); return a < b ? new Acc(X, decs ? decs[k] : decOf(X), a, b, lag, w) : null; });
   let ts = Infinity, te = -Infinity; for (const s of st) if (s) { ts = Math.min(ts, s.X.t[s.i]); te = Math.max(te, s.X.t[s.b - 1]); }
   const N = te - ts + 1; if (!(N > 0)) return null; const r = new Float64Array(N), e = new Float64Array(N), u = new Float64Array(N), v = new Float64Array(N), hv = new Float64Array(n), live = new Uint8Array(n), sh = rec ? coins.map(() => new Float32Array(N)) : null;
-  let Vp = 0, cut = 0, turn = 0; const ctx = { coins, st, t: 0, lag, hv, live, V: 0, mem: {} }; const kb = coins.findIndex((c) => c.X.name === 'BTC');
+  let Vp = 0, cut = 0, turn = 0; const Wc = 1 - (cap && cap.fee != null ? cap.fee : FEE); const ctx = { coins, st, t: 0, lag, hv, live, V: 0, mem: {} }; const kb = coins.findIndex((c) => c.X.name === 'BTC');
   for (let t = ts, m = 0; t <= te; t++, m++) {
     let c = 0, V = 0, H = 0; ctx.t = t; const Vy = ctx.V, hy = cap && cap.late ? Float64Array.from(hv) : null;
     for (let k = 0; k < n; k++) { const s = st[k]; live[k] = 0; if (!s) continue; if (s.i < s.b && s.X.t[s.i] === t) { s.step(); live[k] = 1; c += s.w; } else s.bc = 0; hv[k] = s.units * s.p; V += hv[k] + s.cash; H += hv[k]; }
@@ -52,11 +52,11 @@ function run(coins, { t0, t1 = Infinity, lag = 0, cap = null, rec = false, decs 
         if (any && cap.to === 'O') ctx.room = [gs, room];
       }
       if (any) {
-        let pot = 0; for (let k = 0; k < n; k++) if (ex[k] > 0) { const s = st[k], un = Math.min(ex[k], s.bc * W_), sl = ex[k] - un; const back = un / W_ + sl * W_; s.units = Math.max(0, s.units - ex[k] / s.p); turn += sl; cut += ex[k]; if (!cap.to || cap.to === 'R') s.cash += back; else { s.cash += 0; pot += back; s.ret = back; } }
+        let pot = 0; for (let k = 0; k < n; k++) if (ex[k] > 0) { const s = st[k], un = Math.min(ex[k], s.bc * W_), sl = ex[k] - un; const back = un / W_ + sl * Wc; s.units = Math.max(0, s.units - ex[k] / s.p); turn += sl; cut += ex[k]; if (!cap.to || cap.to === 'R') s.cash += back; else { s.cash += 0; pot += back; s.ret = back; } }
         if (pot > 0) { let left = pot;
-          const put = (k, a) => { const s = st[k]; s.units += (a * W_) / s.p; left -= a; };
+          const put = (k, a) => { const s = st[k]; s.units += (a * Wc) / s.p; left -= a; };
           if (cap.to === 'B' && kb >= 0 && live[kb]) put(kb, pot);
-          if (cap.to === 'O' && ctx.room) { const [gs, room] = ctx.room; let w = 0; for (const [id] of room) for (const k of gs.get(id)) if (live[k]) w += st[k].w; if (w > 0) for (const [id, rm] of room) { let gw = 0; for (const k of gs.get(id)) if (live[k]) gw += st[k].w; const a = Math.min(rm, (pot * gw) / w); if (gw > 0) for (const k of gs.get(id)) if (live[k]) put(k, (a * st[k].w) / gw); } }
+          if (cap.to === 'O' && ctx.room) { const [gs, room] = ctx.room; const ok = (k) => live[k] && (!cap.okTo || cap.okTo(k, ctx)); let w = 0; for (const [id] of room) for (const k of gs.get(id)) if (ok(k)) w += st[k].w; if (w > 0) for (const [id, rm] of room) { let gw = 0; for (const k of gs.get(id)) if (ok(k)) gw += st[k].w; const a = Math.min(rm, (pot * gw) / w); if (gw > 0) for (const k of gs.get(id)) if (ok(k)) put(k, (a * st[k].w) / gw); } }
           if (left > 1e-9) for (let k = 0; k < n; k++) if (ex[k] > 0) st[k].cash += (left * st[k].ret) / pot; }
         V = 0; H = 0; for (let k = 0; k < n; k++) { const s = st[k]; if (!s) continue; hv[k] = s.units * s.p; V += hv[k] + s.cash; H += hv[k]; } ctx.V = V;
       }
