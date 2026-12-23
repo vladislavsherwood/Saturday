@@ -1,0 +1,6 @@
+/* c32: кто сейчас сильный и слабый среди 14 монет (данные по 21.12.2026): место 0…100 среди первых 100 монет CMC, окна 90 и 180 дней. */
+const Z = require('./c32_lib.js'); const { USER, T, coin, ranks, strength, q } = Z; const fs = require('fs'); const t = T('2026-12-21'); const out = []; const lg = (s) => { console.log(s); out.push(s); };
+const un = Z.Z.topAt(t, 100).map((id) => coin(id)).filter((X) => X && X.t[X.n - 1] >= t && !USER.some((u) => u.X.name === X.name)); const L = [...USER.map((u) => u.X), ...un].map((X) => ({ X, i: Z.at0(X, t) })); lg('монет в сравнении ' + L.length);
+const A = Object.fromEntries([90, 180, 365].map((W) => [W, ranks(L, W)])), p = (x) => (isFinite(x) ? String(Math.round(100 * (x + .5))).padStart(3) : '  —');
+lg('монета | Д 90/180/365 | Р 90/180/365 | И 90/180/365 | бета 180 | σ год | 90 дн к BTC | 180 дн к BTC'); USER.forEach(({ X }, k) => { const g = (m) => [90, 180, 365].map((W) => p(A[W].R[m][k])).join('/'); const o = A[180].o[k] || { be: 1, sr: NaN }, i = Z.at0(X, t), b = Z.BX.c, bi = t - Z.BX.t[0], r = (w) => Math.round(100 * (X.c[i] / X.c[Z.at0(X, t - w)] / (b[bi] / b[bi - w]) - 1)); lg(`${X.name.padEnd(9)} | ${g('D')} | ${g('R')} | ${g('I')} | ${o.be.toFixed(2)} | ${Math.round(100 * o.sr * Math.sqrt(365))}% | ${r(90)}% | ${r(180)}%`); });
+fs.writeFileSync(Z.D + 'now.txt', out.join('\n'));
