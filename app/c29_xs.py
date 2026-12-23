@@ -13,6 +13,8 @@ Z = np.load(L.SP + "xs.npz", allow_pickle=False); C, Q = Z["c"], Z["q"]; SY = [s
 DAY = [XD.D0 + dt.timedelta(days=i) for i in range(XD.ND)]; OFF = (XD.D0 - L.DATES[0]).days
 STABLE = {"USDCUSDT", "BUSDUSDT", "TUSDUSDT", "FDUSDUSDT", "USDPUSDT", "USDEUSDT", "USD1USDT", "BTCDOMUSDT", "DEFIUSDT", "FOOTBALLUSDT", "BLUEBIRDUSDT", "ALLUSDT",
           "XAUUSDT", "XAGUSDT", "XPTUSDT", "XPDUSDT", "PAXGUSDT", "XAUTUSDT", "TSLAUSDT", "EURUSDT", "USTCUSDT_"}
+# токены акций, фондов и нефти (появились на Binance в 2026 г.) — не монеты; список составлен по названиям до первого расчёта идеи
+STABLE |= {x + "USDT" for x in "AMD BZ CL CRCL DRAM EWY GOOGL INTC KORU MRVL MSTR MU MUU NBIS NVDA QQQ SAMSUNG SKHYNIX SKHY SNDK SNXX SOXL SOXS SPCX SPY TQQQ COIN HOOD AMZN AAPL META MSFT PLTR AVGO NATGAS COPPER".split()}
 
 
 def _ff(c):
@@ -49,27 +51,29 @@ def get_fund():
         n = np.nonzero(v)[0]
         if len(n) and DAY[n[-1]] >= dt.date(2026, 11, 29): m = v[n[-1] - 6:n[-1] + 1].mean(); v[n[-1] + 1:] = m   # декабрь ещё не выложен — средняя последней недели
         return s, v
-    with ThreadPoolExecutor(12) as ex:
+    with ThreadPoolExecutor(24) as ex:
         for s, v in ex.map(one, use): F[:, ix[s]] = v
     np.savez_compressed(L.SP + "xs_fund.npz", f=F); print("готово")
 
 
-def run(lag=0, look=28, n=30, m=6, cost=0.00045 + 0.0005, F=None, rank=None, longonly=False, drop=None, dow=6, detail=False):
+def run(lag=0, look=28, n=30, m=6, cost=0.00045 + 0.0005, F=None, rank=None, longonly=False, drop=None, dow=6, detail=False, mask=None, side=0, drops=(), clip=None):
     """решение по закрытию воскресенья (dow 6), сделка — закрытие следующего дня + lag; лонг m лучших, шорт m худших, по 1/(2m) счёта; доли плывут до следующей недели"""
     F = FM if F is None else F; T, K = C.shape; w = np.zeros(K); cur = None; out = np.full(T, np.nan); pend = {}; ret = CF[1:] / CF[:-1] - 1; contrib = np.zeros(K); to = []
     for i in range(90, T):
-        r = np.nan_to_num(ret[i - 1]); g = float(w @ r) - float(w @ F[i]); contrib += w * r - w * F[i]
+        r = np.nan_to_num(ret[i - 1]); r = np.clip(r, -clip, clip) if clip else r; g = float(w @ r) - float(w @ F[i]); contrib += w * r - w * F[i]
         if cur is not None: out[i] = g; w = w * (1 + r) / (1 + g); w[~LIVE[i]] = 0.0                    # снята с торгов — закрыта по последней цене
         if i in pend:
             tg = pend.pop(i); tg[~LIVE[i]] = 0; c = np.abs(tg - w).sum(); to.append(c)
             if cur is not None: out[i] = (1 + out[i]) * (1 - c * cost) - 1
             w = tg.copy(); cur = 1
         if DAY[i].weekday() == dow and i - look >= 0:
-            j = universe(i, n); j = j[j != drop] if drop is not None else j
+            j = universe(i, n); j = j[j != drop] if drop is not None else j; j = np.array([a for a in j if a not in drops], int) if drops else j
             if len(j) >= 2 * m:
                 s = np.log(CF[i, j] / CF[i - look, j]) if rank is None else rank.random(len(j)); o = j[np.argsort(s)]; tg = np.zeros(K)
                 tg[o[-m:]] = 1 / (2 * m) if not longonly else 1 / m
                 if not longonly: tg[o[:m]] = -1 / (2 * m)
+                if side: tg = np.maximum(tg, 0) if side > 0 else np.minimum(tg, 0)
+                if mask is not None: tg = tg * mask[i]
                 pend[i + 1 + lag] = tg
     s = np.full(L.N, np.nan); k = min(T, L.N - OFF); s[OFF:OFF + k] = out[:k]
     return (s, contrib, np.mean(to) * 52 / 2) if detail else s
