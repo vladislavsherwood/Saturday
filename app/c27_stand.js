@@ -1,0 +1,10 @@
+/* c27: полный стенд c22 (строгая, 100 новых, половины) для мягких решений: в копию c22_px.js (в памяти, файл не меняется) добавлено поле pol.c27(X, lag, a0, b) → итог к DCA. */
+require('./c22_data.js'); const fs = require('fs'), Mod = require('module'), path = require('path');
+{ const p = require.resolve('./c22_px.js'), m = new Mod(p, module); m.filename = p; m.paths = Mod._nodeModulePaths(path.dirname(p)); let s = fs.readFileSync(p, 'utf8'); const a = "let a0 = 0, b = X.n; if (part === 'h1') b = Math.floor(X.n / 2); if (part === 'h2') a0 = Math.floor(X.n / 2);"; if (!s.includes(a)) throw new Error('c22_px изменился'); s = s.replace(a, a + ' if (pol && pol.c27) return { e: pol.c27(X, lag, a0, b), tr: [] };'); m._compile(s, p); m.loaded = true; require.cache[p] = m; }
+const S = require('./c27_lib.js'); const { B, P0 } = S;
+/* pol27(dcf, P) — политика стенда из мягких решений; full(nm, dcf, P) → строка стенда + портфель (своя мера c27 = c26) */
+const pol27 = (dcf, P = P0) => { const m = new Map(); const f = (X) => { let d = m.get(X); if (!d) m.set(X, (d = dcf(X, P))); return d; }; return { ...B.F75p, c27: (X, lag, a, b) => { const r = S.sim(X, f(X), a, b, lag); return (r.v / r.dca - 1) * 100; } }; };
+let P_ = null;
+function full(nm, dcf, P = P0) { const r = B.stand(nm, pol27(dcf, P)); const { BS } = B.P.baseline(); if (!P_) P_ = S.evalP(P0, S.hard.dec, false); const e = S.evalP(P, dcf, false); const d = e.x.map((x, i) => x - P_.x[i]); return { inc: r.dseg.all, seg: r.dseg, sx: r.sx, n100: r.n100.m, nu: r.n100.u, nd: r.n100.d, h1: r.hv.h1, h2: r.hv.h2, dm: e.med - P_.med, dp: e.p10 - P_.p10, up: d.filter((x) => x > 1e-9).length, dn: d.filter((x) => x < -1e-9).length, d }; }
+const line = (nm, o) => `${nm.padEnd(20)} доход ${S.sg(o.inc)} (к${S.sg(o.seg.big)} а${S.sg(o.seg.alt)} м${S.sg(o.seg.meme)}) строгая ${o.sx.length ? '✗ ' + o.sx.length + ': ' + o.sx.slice(0, 3).join(', ') : '✔'} | 100 новых ${S.sg(o.n100)} ${o.nu}/${o.nd} | h2 ${S.sg(o.h2)} | портфель ${S.sg(o.dm)} p10 ${S.sg(o.dp)} ${o.up}/${o.dn}`;
+module.exports = { ...S, S, pol27, full, line };
