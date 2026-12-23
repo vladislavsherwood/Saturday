@@ -1,0 +1,36 @@
+{
+ "stage": "c28",
+ "date": "2026-12-23",
+ "status": "не принято ничего; база combo8 + F75p без изменений",
+ "base": {
+  "med": 2.375,
+  "p10": 0.521,
+  "maxdd_unit": 0.512,
+  "worst5pct_weeks": 0.127
+ },
+ "points": {
+  "P1_group40_to_others": {
+   "dmed": 0.391,
+   "dp10": -0.003,
+   "dd_rel": -0.023,
+   "honest_dmed": 0.043
+  },
+  "P4_coin20_to_others_posthoc": {
+   "dmed": 0.175,
+   "dp10": 0.001,
+   "dd_rel": -0.025,
+   "honest_dmed_new200": 0.082,
+   "honest_starts_from_2022": 0.007
+  },
+  "coin25_to_reserve": {
+   "dmed": -0.087,
+   "dd_rel": -0.129,
+   "weeks_rel": -0.176,
+   "SP1_dmed": -0.112,
+   "SP2_dmed": -0.048,
+   "hold_less_same_dd_dmed": -0.415
+  }
+ },
+ "why": "просадка и худшие недели не улучшаются на 10% без потери прибыли; группы не лучше случайных (14/40)",
+ "journal": "app/research/c28_journal.md"
+}
