@@ -55,6 +55,7 @@ function remap(X, seed) { let m = PC.get(seed); if (!m) { m = new Map(); PC.set(
 // ---------- формы ----------
 const PH = { lin: (y) => y, root: (y) => Math.sign(y) * Math.sqrt(Math.abs(y)), step: (y) => (y > 1 / 3 ? 1 : y < -1 / 3 ? -1 : 0), sig: (y) => Math.tanh(3 * y) / Math.tanh(3), hi: (y) => Math.max(0, y), lo: (y) => Math.min(0, y) };
 const GF = { up: (d, T_) => 2 * Math.min(1, (d - 1) / T_) - 1, hump: (d, T_) => 1 - 2 * Math.min(1, Math.abs(Math.log(d / T_)) / Math.log(4)), cut: (d, T_) => (d <= T_ ? -1 : 1) };
+const LD = [3, 5, 7, 10, 14];
 const COIN = { dd: 1, shock: 1, own: 1, mix: 1 };
 const cl = (x, a, b) => (x < a ? a : x > b ? b : x);
 /* решения с новыми долями; P — кто продаёт/покупает (группы части) */
@@ -64,10 +65,10 @@ function comp(X, vr, seed = 0, out = null) {
   const res = { a: R.a, q: R.q, fl: R.fl, P: P0, g: F.g }; const { f, g, h, v } = vr, lam = vr.lam || 1;
   const zz = f ? F.z[f.m] : null, pf = f ? PH[f.s] : null;
   const lz = (j, k) => { let z; if (!RM) z = zz[j]; else if (COIN[f.m]) z = zz[RM.jc[j]]; else z = RM.jb[j] < 0 ? 0.5 : feat(BX).z[f.m][RM.jb[j]]; let y = 2 * z - 1; if (k === 4 && f.m !== 'own' && f.m !== 'cnt') y = -y; return f.A * pf(y); };
-  const mz = h && h.k === 'dz' ? F.z[h.m || (f && f.m !== 'own' && f.m !== 'cnt' ? f.m : 'mix')] : null;
-  const lh = (j, k) => { const jj = RM ? RM.jc[j] : j; let x; if (h.k === 'dz') { x = Math.tanh((mz[jj] - mz[Math.max(0, jj - h.L)]) / 0.15); if (k === 4) x = -x; } else x = F[h.k][jj]; return h.A * x; };
+  const mz = h && h.k[0] === 'd' ? F.z[h.m || (f && f.m !== 'own' && f.m !== 'cnt' ? f.m : 'mix')] : null;
+  const lh = (j, k) => { const jj = RM ? RM.jc[j] : j; let x; if (h.k === 'dzm') { x = 0; const Ls = h.Ls || LD; for (const L of Ls) x += Math.tanh((mz[jj] - mz[Math.max(0, jj - L)]) / (h.sc || 0.15)) / Ls.length; if (h.f) x = PH[h.f](x); if (k === 4) x = -x; } else if (h.k === 'dz') { x = Math.tanh((mz[jj] - mz[Math.max(0, jj - h.L)]) / 0.15); if (k === 4) x = -x; } else x = F[h.k][jj]; return h.A * x; };
   const lv = (j) => { const jj = RM ? RM.jc[j] : j, vv = F.vol[jj], rf = v.r === 'own' ? F.vref[jj] : 90; return isFinite(vv) && isFinite(rf) && vv > 0 ? v.V * cl(Math.log(rf / vv), -1.0986, 1.0986) : 0; };
-  if (vr.p === 'W' || vr.p === 'O') { if (f || h || v || lam !== 1) { const m = new Float64Array(n); for (let j = 0; j < n; j++) { let s = 0; if (f) s += lz(j, 0); if (h && h.k === 'dz') s += lh(j, 0); if (v) s += lv(j); m[j] = cl(Math.exp(s), 0.1, 5) * lam; } if (vr.p === 'W') res.mw = m; else res.md = m; } return res; }
+  if (vr.p === 'W' || vr.p === 'O') { if (f || h || v || lam !== 1) { const m = new Float64Array(n); for (let j = 0; j < n; j++) { let s = 0; if (f) s += lz(j, 0); if (h && h.k[0] === 'd') s += lh(j, 0); if (v) s += lv(j); m[j] = cl(Math.exp(s), 0.1, 5) * lam; } if (vr.p === 'W') res.mw = m; else res.md = m; } return res; }
   const a = R.a.slice(); res.a = a;
   for (const k of gs) { const l = F.list[k - 1], dt = F.dg[k][g ? g.G : 10], dp = seed ? FB.dg[k][g ? g.G : 10] : null; const dd = (j, c) => (RM ? (RM.jb[j] < 0 ? 1 : Math.max(1, dp[c][RM.jb[j]])) : dt[c][j]);
     for (let i = 0; i < l.length; i++) { const j = l[i], x = R.a[j], sell = x < 0; let s = sell ? -x : x - 1; if (!(s > 0)) continue; const cap = Math.max(1, s); let e = 0; if (f) e += lz(j, k); if (g) e += g.A * GF[g.s](dd(j, g.c), g.T); if (h) e += lh(j, k); if (v) e += lv(j); s *= cl(Math.exp(e), 0.1, 5) * lam;
@@ -78,6 +79,7 @@ function comp(X, vr, seed = 0, out = null) {
   return res;
 }
 // ---------- счёт ----------
+const WA = [0, 1, 2].flatMap((w) => { const M = P0.mul, s = w ? M.wx : 1; return [r6(M.w1 * s), r6(M.w2 * s), r6(M.w3 * s)]; });
 /* cuts — возрастающий список концов (b): лог(v / dca) на каждом; st — { t: Float64Array(8) обороты по группам (доли счёта), c: сумма доли резерва, d: дней } */
 function sim(X, R, i0, b, lag, cuts = null, st = null, rec = null) {
   const c = X.c, l = X.l, tt = X.t, age = X.ind.age; let { a, fl, g, mw, md, Pi, Ps } = R; const M = P0.mul, th = P0.th; let kap = R.kap || 0, bud = R.bud || Infinity, ks = R.ks, dg = R.dg, pi = -1;
@@ -97,11 +99,12 @@ function sim(X, R, i0, b, lag, cuts = null, st = null, rec = null) {
       if (rl) { const e = ((M.boost - 1) * rl) / Math.max(before, 1e-9); rl = 0; if (e > 0) rel += Math.min(1, e) * before; }
       const amt = Math.min(cash, want + rel); if (kk) sp[G] += Math.max(0, amt - 1); if (st) { if (G) st.t[G] += Math.max(0, amt - 1) / (units * p + cash); else st.t[6] += amt; } units += (amt * W_) / p; cash -= amt;
     }
-    if (j >= 0 && age[j] > 60) for (let w = 0; w < 3; w++) {
-      const jj = j - ((tt[j] + w) % 3), o = w * 3;
-      if (jj !== jjw[w]) { const s = w ? M.wx : 1, e = mw ? mw[jj > 0 ? jj : 0] : 1; jjw[w] = jj; ref[w] = c[jj > 0 ? jj : 0]; dn[o] = dn[o + 1] = dn[o + 2] = 0; am[o] = r6(M.w1 * s * e) * before; am[o + 1] = r6(M.w2 * s * e) * before; am[o + 2] = r6(M.w3 * s * e) * before; }
+    if (j >= 0 && age[j] > 60) { const t3 = tt[j] % 3; for (let w = 0; w < 3; w++) {
+      const jj = j - (t3 + w >= 3 ? t3 + w - 3 : t3 + w), o = w * 3;
+      if (jj !== jjw[w]) { const e = mw ? mw[jj > 0 ? jj : 0] : 1; jjw[w] = jj; ref[w] = c[jj > 0 ? jj : 0]; dn[o] = dn[o + 1] = dn[o + 2] = 0; if (mw) { const s = w ? M.wx : 1; am[o] = r6(M.w1 * s * e) * before; am[o + 1] = r6(M.w2 * s * e) * before; am[o + 2] = r6(M.w3 * s * e) * before; } else { am[o] = WA[o] * before; am[o + 1] = WA[o + 1] * before; am[o + 2] = WA[o + 2] * before; } }
+      if (l[i] > ref[w] * 0.7500001) continue;
       for (let z = o; z < o + 3; z++) { if (dn[z]) continue; const lim = ref[w] * (1 - (z === o ? th.wk1 : z === o + 1 ? th.wk2 : th.wk3)); if (!(l[i] <= lim && cash > 0)) continue; const amt = Math.min(w ? Math.max(0, cash - owed) : cash, am[z]); if (!(amt > 0)) continue; if (st) st.t[5] += amt / (units * p + cash); units += (amt * W_) / lim; cash -= amt; dn[z] = 1; }
-    }
+    } }
     if (F & 4) owed = 0;
     if (st) { st.c += cash / (units * p + cash); st.d++; } if (rec) { rec.v[i] = units * p + cash; rec.c[i] = cash; }
     while (cuts && ci < cuts.length && i + 1 === cuts[ci]) { out[ci++] = Math.log((units * p + cash) / (du * p)); }
