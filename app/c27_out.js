@@ -1,0 +1,6 @@
+/* c27: форма «наружу» как функция решений (центр перехода сдвигается от порога P на полширины туда, где условие срабатывает чаще) — работает для любых порогов P, поэтому годится и для экзамена. FORMS — всё, что идёт в экзамен и полный стенд. */
+const S = require('./c27_lib.js'); const { TH, K5, K14, L, mk, decS } = S; const UP = { othd: 1, fng52: 1, usdt: -1, dfT: -1, dfR: 1, usdtd: 1, usdtS: -1, fng10: 1, oi28: 1, fund: -1, oi8: 1, btcr: -1, mvrv: 1, topO: -1 };
+const mv = (P, d, keys) => { const th = { ...P.th }; for (const k of keys) th[k] = P.th[k] + UP[k] * d * (TH[k].k === '1' ? Math.abs(P.th[k] - 1) : Math.abs(P.th[k])); return mk({ th, act: P.act, mul: P.mul, on: P.on }); };
+const outward = (W, keys = K5) => { const f = L(W / 2, keys); return (X, P, I) => decS(X, mv(P, W / 2, keys), f, I); }; const moved = (d, keys = K5) => (X, P, I) => S.hard.dec(X, mv(P, d, keys), I);
+const FORMS = { жёстко: S.hard.dec, Л5: S.dc(S.F.Л5), Л10: S.dc(S.F.Л10), Г5: S.dc(S.F.Г5), 'Л10-5': S.dc(S.F['Л10 (5 опасных)']), 'Н2.5': outward(.025), Н5: outward(.05), Н10: outward(.1), 'Н5 альты': outward(.05, ['othd']), 'Н2.5 альты': outward(.025, ['othd']), 'Ж+2.5': moved(.025), 'Ж+5': moved(.05), 'Ж+2.5 альты': moved(.025, ['othd']), 'Ж+5 альты': moved(.05, ['othd']) };
+module.exports = { ...S, mv, outward, moved, FORMS };
