@@ -1,0 +1,4 @@
+/* c25 круг 9: проверка П3, П4 и соседей. */
+const Q = require('./c25_lib.js'), { by, oi, F } = require('./c25_r9.js'); const sm = (s, ids = F, z = .5) => by(ids, (c) => { const v = oi(c); return v >= 0 ? Math.max(1, 1 + 2 * s * (z - v)) : 1; }), st = (th, m, ids = [11]) => by(ids, (c) => (oi(c) < th ? m : 1));
+const P3 = st(.2, 2), P4 = sm(1.5); module.exports = { sm, st, P3, P4 };
+if (require.main === module) Q.run('r10', [{ nm: 'П3 страх < 40 ×2 при < 20%', o: P3, late: 1 }, { nm: 'П4 плавно 1 + 3·(0,5 − место)', o: P4, late: 1 }, { nm: '  П3 порог 0,15', o: st(.15, 2) }, { nm: '  П3 порог 0,3', o: st(.3, 2) }, { nm: '  П3 ×1,5', o: st(.2, 1.5) }, { nm: '  П3 ×2,5', o: st(.2, 2.5) }, { nm: '  П4 наклон 2', o: sm(1) }, { nm: '  П4 наклон 4', o: sm(2) }, { nm: '  П4 только страх < 40', o: sm(1.5, [11]) }, { nm: '  П4 от 0,4', o: sm(1.5, F, .4) }]);

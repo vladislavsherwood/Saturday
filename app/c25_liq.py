@@ -1,8 +1,8 @@
 """c25: дневные ликвидации (и OI, объём) по монетам из Coinalyze. Ключ подставляет прокси сервера (здесь только заглушка). Лимит 40 обращений в минуту (каждый тикер — обращение).
-Выход scratchpad/c25/liq/<вид>_<биржа>.json {монета: {тикер, t: [день], ...}}; последний (незаконченный) день отброшен. Запуск: python3 -I c25_liq.py <вид liq|oi|vol> <код биржи A|6|3|4>"""
+Выход scratchpad/c25/liq/<вид>_<биржа>.json {монета: {тикер, t: [день], ...}}; последний (незаконченный) день отброшен. Величины — в монетах контракта: с convert_to_usd=true архив отдаёт только ~1500 дней. Запуск: python3 -I c25_liq.py <вид liq|oi|vol> <код биржи A|6|3|4>"""
 import json, sys, time, urllib.request, urllib.error, os
 D = "/tmp/claude-0/-home-user-Saturday/15711ac5-c34f-5060-9e22-6f2cb5b0f75f/scratchpad/c25/"
-kind, exg = sys.argv[1:3]; EP = {"liq": ("liquidation-history", "&convert_to_usd=true"), "oi": ("open-interest-history", "&convert_to_usd=true"), "vol": ("ohlcv-history", "")}[kind]
+kind, exg = sys.argv[1:3]; EP = {"liq": ("liquidation-history", ""), "oi": ("open-interest-history", ""), "vol": ("ohlcv-history", "")}[kind]
 names = sorted({k.split("/")[1] for k in json.load(open(D + "px.json"))}); M = [m for m in json.load(open(D + "liq/markets.json")) if m["exchange"] == exg and m["is_perpetual"] and m["quote_asset"] == "USDT"]
 ALT = {"RNDR": ["RENDER"], "SKY": ["MKR"], "KAIA": ["KLAY"], "EOS": ["A"], "HNT": [], "ELON": ["10000ELON", "1000ELON"]}
 by = {}
