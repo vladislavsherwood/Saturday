@@ -59,11 +59,12 @@ const COIN = { dd: 1, shock: 1, own: 1, mix: 1 };
 const cl = (x, a, b) => (x < a ? a : x > b ? b : x);
 /* решения с новыми долями; P — кто продаёт/покупает (группы части) */
 function comp(X, vr, seed = 0, out = null) {
+  if (Array.isArray(vr)) { const F = feat(X), res = { a: F.R.a.slice(), q: F.R.q, fl: F.R.fl, P: P0, g: F.g }; for (const v of vr) { const r = comp(X, v, seed); if (r.a !== F.R.a) for (let j = 0; j < F.n; j++) if (r.a[j] !== F.R.a[j]) res.a[j] = r.a[j]; if (r.mw) res.mw = res.mw ? res.mw.map((x, j) => x * r.mw[j]) : r.mw; if (r.md) res.md = r.md; if (r.ks) { res.ks = r.ks; res.kap = r.kap; res.bud = r.bud; res.dg = r.dg; } } return res; }
   const F = feat(X), R = F.R, n = F.n; const gs = PARTS[vr.p], RM = seed ? remap(X, seed) : null, FB = seed ? feat(BX) : null;
   const res = { a: R.a, q: R.q, fl: R.fl, P: P0, g: F.g }; const { f, g, h, v } = vr, lam = vr.lam || 1;
   const zz = f ? F.z[f.m] : null, pf = f ? PH[f.s] : null;
   const lz = (j, k) => { let z; if (!RM) z = zz[j]; else if (COIN[f.m]) z = zz[RM.jc[j]]; else z = RM.jb[j] < 0 ? 0.5 : feat(BX).z[f.m][RM.jb[j]]; let y = 2 * z - 1; if (k === 4 && f.m !== 'own' && f.m !== 'cnt') y = -y; return f.A * pf(y); };
-  const mz = h && h.k === 'dz' ? F.z[f && f.m !== 'own' && f.m !== 'cnt' ? f.m : 'mix'] : null;
+  const mz = h && h.k === 'dz' ? F.z[h.m || (f && f.m !== 'own' && f.m !== 'cnt' ? f.m : 'mix')] : null;
   const lh = (j, k) => { const jj = RM ? RM.jc[j] : j; let x; if (h.k === 'dz') { x = Math.tanh((mz[jj] - mz[Math.max(0, jj - h.L)]) / 0.15); if (k === 4) x = -x; } else x = F[h.k][jj]; return h.A * x; };
   const lv = (j) => { const jj = RM ? RM.jc[j] : j, vv = F.vol[jj], rf = v.r === 'own' ? F.vref[jj] : 90; return isFinite(vv) && isFinite(rf) && vv > 0 ? v.V * cl(Math.log(rf / vv), -1.0986, 1.0986) : 0; };
   if (vr.p === 'W' || vr.p === 'O') { if (f || h || v || lam !== 1) { const m = new Float64Array(n); for (let j = 0; j < n; j++) { let s = 0; if (f) s += lz(j, 0); if (h && h.k === 'dz') s += lh(j, 0); if (v) s += lv(j); m[j] = cl(Math.exp(s), 0.1, 5) * lam; } if (vr.p === 'W') res.mw = m; else res.md = m; } return res; }
@@ -113,7 +114,7 @@ const TEND = T('2023-12-31'); let TS_ = null;
 const trainT = () => { if (TS_) return TS_; TS_ = []; for (const X of L.G.sel) { const b = cutN(X, TEND); if (b < 400) continue; const w = [0]; for (let y = 2016; y < 2024; y++) { const a = at0(X, T(y + '-01-01')); if (a > 60 && b - a >= 365) w.push(a); } TS_.push({ X, b, w }); } return TS_; };
 /* objT(vr, seed) → { J: средний лог к DCA, t: обороты групп, c: средняя доля резерва, x: по монетам } */
 function objT(vr, seed = 0) { const t = new Float64Array(8); let cs = 0, dd = 0, s = 0; const S = trainT(), xx = []; for (const { X, b, w } of S) { const R = comp(X, vr, seed); let z = 0; for (const a of w) { let m = Infinity; for (const lag of [0, 1]) { const st = lag ? null : { t: new Float64Array(8), c: 0, d: 0 }, r = sim(X, R, a, b, lag, null, st); m = Math.min(m, Math.log(r.v / r.dca)); if (st) { for (let k = 0; k < 8; k++) t[k] += (st.t[k] / st.d) * (365 / w.length); cs += st.c / st.d / w.length; } } z += m; } xx.push(z / w.length); s += z / w.length; } const n = S.length; return { J: s / n, t: Array.from(t, (x) => x / n), c: cs / n, x: xx }; }
-const turnOf = (p, t) => (p === 'W' ? t[5] : p === 'O' ? t[6] : PARTS[p].reduce((s, k) => s + t[k], 0));
+const turnOf = (p, t) => (Array.isArray(p) ? p.reduce((s, k) => s + (k === 'O' ? 0 : turnOf(k, t)), 0) : p === 'W' ? t[5] : p === 'O' ? t[6] : PARTS[p].reduce((s, k) => s + t[k], 0));
 // кривая «одного множителя»
 const LG = []; for (let k = -12; k <= 12; k++) LG.push(Math.exp((k / 12) * Math.log(12)));
 const curve = (p, ob = objT) => LG.map((lam) => { const r = ob({ p, lam }); return { lam, J: r.J, t: turnOf(p, r.t), c: r.c }; });
