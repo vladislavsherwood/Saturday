@@ -1,5 +1,5 @@
 """c29: 1–21 декабря 2026 — 5-мин свечи (дневные архивы Binance Vision) и фандинг (API fapi недоступен → архив за месяц ещё не выложен, берётся последняя ставка).
-Складывает cache/st5d/<SYM>.npz = cache/st5 + декабрь; метрики OI и план — жёсткие ссылки на cache/st5. Старый кэш не меняется. Запуск: python3 c29_dec.py"""
+Складывает cache/st5d/<SYM>.npz = cache/st5 + декабрь; метрики OI и план — жёсткие ссылки на cache/st5f. Старый кэш не меняется. Запуск: python3 c29_dec.py"""
 import json, os, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
 
@@ -7,7 +7,7 @@ import numpy as np
 
 import st5_data as D
 
-SRC, DST = D.OUT, os.path.join(D.HERE, "cache", "st5d"); RAW = os.path.join(DST, "raw"); os.makedirs(RAW, exist_ok=True)
+SRC, DST = os.path.join(D.HERE, "cache", "st5f"), os.path.join(D.HERE, "cache", "st5d"); RAW = os.path.join(DST, "raw"); os.makedirs(RAW, exist_ok=True)
 DAYS = [f"2026-12-{k:02d}" for k in range(1, 22)]
 
 

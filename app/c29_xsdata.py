@@ -5,6 +5,7 @@ import io
 import os
 import re
 import sys
+import urllib.parse
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +17,7 @@ D0, D1 = dt.date(2019, 9, 1), dt.date(2026, 12, 21); ND = (D1 - D0).days + 1
 
 
 def fetch(u):
+    u = urllib.parse.quote(u, safe=':/?&=%')
     for k in range(5):
         try: return urllib.request.urlopen(u, timeout=60).read()
         except urllib.error.HTTPError as e:
@@ -39,6 +41,8 @@ def rows(b):
 
 
 def one(s):
+    p = SP + 'xsd/' + s + '.npz'
+    if os.path.exists(p): z = np.load(p); return s, z['c'], z['q']
     ks, _ = ls(f"data/futures/um/monthly/klines/{s}/1d/"); out = []
     for k in ks:
         if k.endswith(".zip"): b = fetch(WEB + k); out += rows(b) if b else []
@@ -49,13 +53,13 @@ def one(s):
     for r in out:
         i = int(float(r[0]) // 86400000) - (D0 - dt.date(1970, 1, 1)).days
         if 0 <= i < ND: c[i] = float(r[4]); q[i] = float(r[7])
-    return s, c, q
+    np.savez(p, c=c, q=q); return s, c, q
 
 
 if __name__ == "__main__":
-    _, pre = ls("data/futures/um/monthly/klines/"); syms = sorted(p.split("/")[-2] for p in pre); syms = [s for s in syms if re.fullmatch(r"[^_]+USDT", s)]; print("перпов USDT", len(syms), flush=True)
+    os.makedirs(SP + "xsd", exist_ok=True); _, pre = ls("data/futures/um/monthly/klines/"); syms = sorted(p.split("/")[-2] for p in pre); syms = [s for s in syms if re.fullmatch(r"[^_]+USDT", s)]; print("перпов USDT", len(syms), flush=True)
     R = []
-    with ThreadPoolExecutor(12) as ex:
+    with ThreadPoolExecutor(32) as ex:
         for i, r in enumerate(ex.map(one, syms)):
             R.append(r)
             if i % 50 == 0: print(i, r[0], int(np.isfinite(r[1]).sum()), flush=True)

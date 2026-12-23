@@ -61,7 +61,8 @@ def link(lg, nm, s, base="combo8"):
         if dd[j] > .25:
             p = int(np.argmax(u[:j + 1] == pk[j])); e = j
             while e + 1 < L.N and dd[e + 1] > 0: e += 1
-            q = p + int(np.argmin(u[p:e + 1])); ep.append((max(p, a), q)); j = e + 1
+            q = p + int(np.argmin(u[p:e + 1])); j = e + 1
+            if q > a: ep.append((max(p, a), q))
         else: j += 1
     for p, q in ep: lg(f"   просадка combo8 {L.DATES[p]} → {L.DATES[q]}: combo8 {u[q] / u[p] - 1:+.0%}, вторая {us[q] / us[p] - 1:+.1%}, векселя {np.prod(1 + L.TB[p + 1:q + 1]) - 1:+.1%}")
 
