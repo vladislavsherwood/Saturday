@@ -21,7 +21,7 @@ function sim(X, R, i0, b, lag, o = {}, vv = null) {
     if (j >= 0 && age[j] > 60) for (let w = 0; w < 3; w++) {
       const jj = j - ((tt[j] + w) % 3), k = w * 3;
       if (jj !== jjw[w]) { const M = P.mul, s = w ? M.wx : 1; jjw[w] = jj; ref[w] = c[jj > 0 ? jj : 0]; dn[k] = dn[k + 1] = dn[k + 2] = 0; lv[k] = P.th.wk1; lv[k + 1] = P.th.wk2; lv[k + 2] = P.th.wk3; am[k] = r6(M.w1 * s) * before; am[k + 1] = r6(M.w2 * s) * before; am[k + 2] = r6(M.w3 * s) * before; }
-      for (let z = k; z < k + 3; z++) { if (dn[z]) continue; const lim = ref[w] * (1 - lv[z]); if (!(l[i] <= lim * pen && cash > 0)) continue; const amt = Math.min(w ? Math.max(0, cash - owed) : cash, am[z]); if (!(amt > 0)) continue; units += (amt * WW) / lim; cash -= amt; dn[z] = 1; if (o.tr) o.tr(i, amt, lim, 1 + z); }
+      for (let z = k; z < k + 3; z++) { if (dn[z]) continue; const lim = ref[w] * (1 - lv[z]); if (!(l[i] <= lim * pen && cash > 0)) continue; const amt = Math.min(w ? Math.max(0, cash - (o.nodebt ? Math.max(0, owed) : owed)) : cash, am[z]); if (o.dbg && amt > cash * (1 + 1e-9)) o.dbg(i, amt, cash); if (!(amt > 0)) continue; units += (amt * WW) / lim; cash -= amt; dn[z] = 1; if (o.tr) o.tr(i, amt, lim, 1 + z); }
     }
     if (F & 4) owed = 0; if (vv) vv[i] = units * c[i] + cash;
   }

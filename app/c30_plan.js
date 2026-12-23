@@ -1,0 +1,4 @@
+/* c30 круг 8: выгрузка плана combo8 + F75p для сверки: scratchpad/c30/plan.csv (день решения, монета, решение a, флаги, правило, закрытие, минимум, возраст) и контроль движка plan_chk.json. Запуск: node c30_plan.js [с даты] */
+const L = require('./c30_lib.js'); const { Q, USER, NM, day } = L; const fs = require('fs'); const t0 = Q.T(process.argv[2] || '2025-01-01'), O = ['day,coin,a,flags,rule,close,low,age,w'], chk = {};
+for (const { X, w } of USER) { const R = Q.dec(X, Q.P0), i0 = Q.at0(X, t0); for (let j = Math.max(0, i0 - 4); j < X.n; j++) O.push([day(X.t[j]), NM(X), R.a[j], R.fl[j], R.q[j], X.c[j], X.l[j], X.ind.age[j], w].join(',')); chk[NM(X)] = L.sim(X, R, i0, X.n, 0); }
+fs.writeFileSync(L.D + 'plan.csv', O.join('\n') + '\n'); fs.writeFileSync(L.D + 'plan_chk.json', JSON.stringify({ t0: day(t0), v: chk })); console.log('строк', O.length - 1, 'до', day(L.TN));

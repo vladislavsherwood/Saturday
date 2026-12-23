@@ -1,0 +1,103 @@
+{
+ "agent": "c30",
+ "type": "reality check; strategy unchanged",
+ "base": {
+  "median": 2.375,
+  "p10": 0.521
+ },
+ "unit": "% per year of NAV vs calculation (minus = worse)",
+ "scenarios": {
+  "Аккуратно": {
+   "dm": -0.034,
+   "dp": 0.015,
+   "pc": -0.743,
+   "lo": -0.743,
+   "hi": -0.743,
+   "up": 30,
+   "noise": {
+    "dm": -0.318,
+    "dp": -0.067,
+    "pc": -7.09,
+    "lo": -10.639,
+    "hi": -0.826,
+    "up": 4.5
+   }
+  },
+  "Обычно": {
+   "dm": -0.21,
+   "dp": -0.015,
+   "pc": -6.768,
+   "lo": -9.38,
+   "hi": -4.604,
+   "up": 0,
+   "noise": {
+    "dm": -0.469,
+    "dp": -0.103,
+    "pc": -12.707,
+    "lo": -16.704,
+    "hi": -5.487,
+    "up": 0.667
+   },
+   "fix": {
+    "фандинг целый": 2.252,
+    "лимитки стоят всегда": 0.932,
+    "не забывать дни": 0.775,
+    "сделка в 20:00": 0.668,
+    "OI свежий и правильный": 0.368,
+    "без спреда": 0.233
+   }
+  },
+  "Плохо": {
+   "dm": -0.407,
+   "dp": -0.058,
+   "pc": -14.44,
+   "lo": -19.55,
+   "hi": -10.54,
+   "up": 0,
+   "noise": {
+    "dm": -0.617,
+    "dp": -0.115,
+    "pc": -19.567,
+    "lo": -24.832,
+    "hi": -12.812,
+    "up": 0
+   },
+   "fix": {
+    "производные каждый день": 5.629,
+    "сделка в 20:00": 2.97,
+    "лимитки стоят всегда": 1.701,
+    "комиссия 0,1%": 0.656,
+    "не забывать дни": 0.568,
+    "без спреда": 0.512,
+    "OI свежий и правильный": 0
+   }
+  }
+ },
+ "flag_too_close": {
+  "passed": false,
+  "days_pct": 22.1,
+  "action": "trade as is"
+ },
+ "health": {
+  "script": "c30_health.py",
+  "caught_pct": 84.2,
+  "false_days_pct": 0.65,
+  "passed": false
+ },
+ "watchdog": {
+  "rule": "every 30d S=max(0,S+(0.028-x)/0.18), alarm S>4; x=log growth account - log growth DCA, contributions excluded",
+  "false_median_years": 3.9,
+  "random_median_years": 1.1,
+  "reversed_median_years": 0.6,
+  "now": 1.1
+ },
+ "reconcile": {
+  "script": "c30_reconcile.py",
+  "tested_on": "SYNTHETIC data only",
+  "found": "296/300",
+  "clean_file_notes": 0
+ },
+ "coin_over_33pct": {
+  "days_pct": 39.9
+ }
+}
