@@ -1,0 +1,37 @@
+{
+ "name": "c33-best",
+ "date": "2026-12-23",
+ "data_to": "2026-12-21",
+ "strategy_changed": false,
+ "confirmed": [
+  {
+   "name": "потолок 20% на монету, лишнее в остальные монеты, раз в 7 дней",
+   "fair_universe": {
+    "d_median_log": 0.085,
+    "better_worse": [
+     340,
+     60
+    ],
+    "starts_since_2022": 0.006
+   },
+   "user_portfolio": {
+    "d_median_log": 0.175,
+    "d_p10_log": 0.0007
+   },
+   "drawdown_relative": -0.03,
+   "not_checked": [
+    "маржа x1,45",
+    "налоги"
+   ]
+  }
+ ],
+ "plausible_not_proven": [
+  "продажи на страхе по направлению паники (плацебо не хуже 5 из 30)",
+  "П14 из c25 (плацебо не пройдено)"
+ ],
+ "rejected": [
+  "пороги отодвинуты на 2,5%",
+  "потолок 25% в резерв (только ради спокойствия)"
+ ],
+ "journal": "app/research/c33_journal.md"
+}
