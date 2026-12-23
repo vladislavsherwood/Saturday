@@ -1,0 +1,8 @@
+/* c30 круг 1в: «сразу после закрытия» против «через сутки» на дневных ценах: широкая (152 монеты), 100 новых, по семьям; и бутстреп по неделям для монет пользователя. */
+const L = require('./c30_lib.js'); const { Q, book, cmp, fmt, USER, q, sg } = L; const lg = L.log('r1c');
+const prev = (X, ok = () => true, R) => { const a = new Float64Array(X.n); a[0] = X.c[0]; for (let i = 1; i < X.n; i++) a[i] = ok(R, i) ? X.c[i - 1] : X.c[i]; return a; };
+const F = { всё: () => true, 'только покупки > взноса': (R, i) => R.a[i - 1] > 1.001, 'только продажи': (R, i) => R.a[i - 1] < 0, 'страх-продажи': (R, i) => R.q[i - 1] === 11 || R.q[i - 1] === 12, паника: (R, i) => R.q[i - 1] >= 3 && R.q[i - 1] <= 8, 'разворот BTC': (R, i) => R.q[i - 1] === 13 || R.q[i - 1] === 9 };
+const us = new Set(USER.map((u) => u.X.name)); const W = Q.UNIQ.filter((X) => !us.has(X.name));
+lg(`широкая без монет пользователя: ${W.length} монет, вся история; Δ лог итога сразу − через сутки`);
+for (const [n, ok] of Object.entries(F)) { const d = [], y = []; for (const X of W) { const R = Q.dec(X, Q.P0); const a = L.sim(X, R, 0, X.n, 0), b = L.sim(X, R, 0, X.n, 0, { pe: prev(X, ok, R) }); d.push(Math.log(b / a)); y.push((Math.log(b / a) / X.n) * 365 * 2); } lg(`${n.padEnd(26)} среднее ${sg(d.reduce((s, v) => s + v, 0) / d.length)} середина ${sg(q(d, .5))} лучше/хуже ${d.filter((v) => v > 0).length}/${d.filter((v) => v < 0).length}`); }
+const B = book(undefined, undefined, { lags: [0] }); for (const [n, ok] of Object.entries(F)) lg(`пользователь, ${n}: ` + fmt(cmp(B, book(undefined, (X) => { const R = Q.dec(X, Q.P0); return { pe: prev(X, ok, R) }; }, { lags: [0] }))));

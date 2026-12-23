@@ -1,0 +1,6 @@
+/* c30 круг 0: копия движка = c26 (расхождение 0), база и доходность пая; сверка дневных закрытий стенда с биржей. */
+const L = require('./c30_lib.js'); const { Q, book, USER, SF, q, sg, h1, NM } = L; const lg = L.log('r0');
+const A = book(), B = Q.portOf((X) => Q.dec(X, Q.P0)); lg('расхождение с c26:', Math.max(...A.x.map((v, i) => Math.abs(v - B.x[i])))); lg(`база: медиана ${A.med.toFixed(3)} p10 ${A.p10.toFixed(3)}; пай, лог в год по стартам ≥ 1 года: медиана ${q(A.y.filter(isFinite), .5).toFixed(3)} (n ${A.y.filter(isFinite).length})`);
+const A0 = book(undefined, undefined, { lags: [0] }); lg(`только сдвиг 0 (24 ч после решения): ${A0.med.toFixed(3)} / ${A0.p10.toFixed(3)}, пай ${q(A0.y.filter(isFinite), .5).toFixed(3)}`);
+lg('\nзакрытие стенда к цене биржи через 24 ч после закрытия вчерашнего дня: дней с данными, середина |откл| %, 99%, худшее, дней > 1%');
+for (const { X } of USER) { const H = h1(NM(X)); if (!H) { lg(X.name, 'нет'); continue; } const e = []; let wd = 0, wv = 0; for (let i = 0; i < X.n; i++) { const p = H.at((X.t[i] + 1) * 864e5); if (!(p > 0)) continue; const r = Math.abs(X.c[i] / p - 1) * 100; e.push(r); if (r > wv) { wv = r; wd = X.t[i]; } } lg(`${X.name.padEnd(9)} ${String(e.length).padStart(4)} из ${X.n} | ${q(e, .5).toFixed(3)} | ${q(e, .99).toFixed(2)} | ${wv.toFixed(1)} (${L.day(wd)}) | ${e.filter((r) => r > 1).length}`); }
