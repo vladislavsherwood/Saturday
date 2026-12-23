@@ -174,7 +174,7 @@ def _sim(TG, has, H, lag, lev, R, live, FE, HH, HL, COST, mode, mmr, stop, adl, 
                         x = HL[i, h, j] if net[j] > 0 else HH[i, h, j]; pnl = net[j] * (x - 1); e += pnl; mm += abs(net[j]) * x * mmr
                         if mode == 2:                                                      # изолированный залог: цена входа ep в долях вчерашнего закрытия
                             if mg[j] + pnl <= abs(net[j]) * x * mmr:
-                                loss = -mg[j]; con[i, j] = loss / v0; dec[i, 5] += loss / v0; gone[j] = True; nl += 1; continue
+                                loss = -mg[j]; con[i, j] = loss / v0; dec[i, 5] += loss / v0; gone[j] = True; nl += 1; e += loss - pnl; continue
                         if stop > 0 and net[j] < 0 and x >= ep[j] * (1 + stop):
                             px = max(ep[j] * (1 + stop), HL[i, h, j]) * 1.01; loss = net[j] * (px - 1); con[i, j] = loss / v0; dec[i, 5] += loss / v0; fee += abs(net[j]) * px * COST[i, j]; gone[j] = True; ns += 1
                     if e < worst: worst = e
