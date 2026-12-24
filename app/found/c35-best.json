@@ -1,0 +1,5 @@
+{"id": "c35", "date": "2026-12-24", "strategy": "лонг сильных / шорт слабых, 28 дн, 30 перпов, 6+6, все 7 дней недели", "verdict": "отбросить: ни денег, ни бумаги", "accepted": false,
+ "binance_isolated_1x": {"cagr_all": 0.301, "mdd_all": 0.42, "cagr_tune_2020_2023": 0.324, "cagr_check_2024_2026": 0.275, "log_by_year_2020H2_2026": [0.34, 0.67, -0.06, 0.03, 0.11, 0.14, 0.47], "p_not_above_tbills_check": 0.184},
+ "check_without_funding": -0.077, "check_without_top5_coins": [-0.141, -0.224], "hyperliquid_asof_listing_hl_funding_check": -0.093, "hyperliquid_best_case_cost_check": -0.060,
+ "leverage_check": {"0.5": [0.18, 0.32], "1": [0.30, 0.57], "1.5": [0.35, 0.76], "2": [0.32, 0.90], "2.5": "обнуление 2026-11-14", "3": "обнуление 2026-01-01"},
+ "improved_form": {"signal": "t-число остатка без беты к BTC", "tune": 0.529, "check": 0.186, "accepted": false}, "criteria": {"1": true, "2": true, "3": false, "4": false, "5": true, "6": true, "7": true}, "variants": 170, "journal": "research/c35_journal.md"}
